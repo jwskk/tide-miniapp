@@ -223,8 +223,13 @@ const Site = (() => {
     const body = await get(`/ajax/illust/${enc(item.id)}/ugoira_meta`, {user})
     const place = /^https:\/\/i\.pximg\.net\/img-zip-ugoira\/(img\/(?:\d+\/){6}\d+)_ugoira/.exec(body.originalSrc || '')?.[1]
     if (!place || !Array.isArray(body.frames) || !body.frames.length) throw fail('changed')
-    return {base: `https://i.pximg.net/img-original/${place}_ugoira`, delays: body.frames.map(row => Math.min(10_000, Math.max(10, Number(row.delay) || 100)))}
+    return {base: `https://i.pximg.net/img-original/${place}_ugoira`, delays: body.frames.map(row => Math.min(10_000, Math.max(10, Number(row.delay) || 100))),
+      files: body.frames.map(row => String(row.file || '')), zip: pic(body.originalSrc), small: pic(body.src)}
   }
+
+  const file = (url, signal) => tide.file(url, {referer, signal})
+  // tide.file 不会打开人机验证，要先用普通请求让潮汐显示验证页。
+  const check = url => tide.fetch(url, {method: 'HEAD', credentials: 'omit', timeout: 20000})
 
   async function related(id, cursor, user) {
     if (!cursor) {
@@ -374,7 +379,7 @@ const Site = (() => {
   }
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
-  return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, related,
+  return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, file, check, related,
     comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
     home: base + '/', settingsURL: base + '/settings/viewing', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()
