@@ -71,7 +71,11 @@
       "genre.detective": "推理",
       "genre.humor": "喜剧",
       "genre.action": "动作",
-      "genre.love": "爱情"
+      "genre.love": "爱情",
+      "watched.clear": "清除记录",
+      "watched.sure": "确定清除？",
+      "watched.cleared": "已清除全部观看记录",
+      "watched.remove": "删除这条记录"
     },
     "en": {
       "name": "Anime Bus",
@@ -143,7 +147,11 @@
       "genre.detective": "Detective",
       "genre.humor": "Humor",
       "genre.action": "Action",
-      "genre.love": "Love"
+      "genre.love": "Love",
+      "watched.clear": "Clear",
+      "watched.sure": "Clear all?",
+      "watched.cleared": "Watch history cleared",
+      "watched.remove": "Remove from history"
     }
   }
 }

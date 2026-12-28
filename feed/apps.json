@@ -22,14 +22,14 @@
     },
     {
       "id": "community.dm84",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "name": "动漫巴士",
       "names": {
         "zh-Hans": "动漫巴士",
         "en": "Anime Bus"
       },
-      "url": "community.dm84-1.0.0.tideapp",
-      "sha256": "8cc266c3a1aebc6c12f98e8ca83b87ef1ab1b56f8d92318259d37ce5ad707053"
+      "url": "community.dm84-1.1.0.tideapp",
+      "sha256": "1e948739a499646b69b4b2a4e231ea30a9818c12b0e28bd169d3ccde122d9dfb"
     }
   ]
 }

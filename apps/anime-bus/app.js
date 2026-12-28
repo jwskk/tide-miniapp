@@ -12,7 +12,7 @@ const icons = {
   week: icon('M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'),
   find: icon('M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z'),
   mine: icon('M6 3h12v18l-6-4-6 4z'),
-  search: icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'),
+  close: icon('M7 7l10 10M17 7L7 17'), search: icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'),
   back: icon('M15 5l-7 7 7 7'), play: icon('M7 4.5v15l12.5-7.5z', true),
 };
 
@@ -25,6 +25,14 @@ const Store = {
     const all = Store.read('history');
     all[series.id] = { ...all[series.id], id: series.id, title: series.title, cover: series.cover, ...patch, at: Date.now() };
     Store.write('history', all);
+  },
+  // Forgets what was watched, of one series or of all, with the progress of its episodes. Followed series stay.
+  forget(id) {
+    for (const key of ['history', 'seen']) {
+      const all = id ? Store.read(key) : {};
+      delete all[id];
+      Store.write(key, all);
+    }
   },
   follows: () => Object.values(Store.read('follows')).sort((a, b) => (b.fresh || 0) - (a.fresh || 0) || b.at - a.at),
 };
@@ -146,7 +154,7 @@ const Tabs = {
     const follows = Store.follows(), history = Store.history();
     box.innerHTML = `<header class="big"><h1>${t('tab.mine')}</h1></header>${follows.length ? `<div class="grid">${follows.map(f => card(f, f.fresh ? `<mark>${t('fresh')}</mark>` : '')).join('')}</div>`
       : `<div class="empty"><p>${t('mine.empty')}</p></div>`}
-      ${history.length ? `<section><h2>${t('watched')}</h2><div class="rows">${history.map(h => `<a role="button" data-open="${h.id}"><b>${esc(h.title)}</b><small>${t('watched.at', { episode: episodeName(h.episode) })}</small></a>`).join('')}</div></section>` : ''}`;
+      ${history.length ? `<section><h2>${t('watched')}<a role="button" data-clear>${t('watched.clear')}</a></h2><div class="rows">${history.map(h => `<a role="button" data-open="${h.id}"><b>${esc(h.title)}</b><small>${t('watched.at', { episode: episodeName(h.episode) })}</small><button class="forget" data-forget="${h.id}" aria-label="${t('watched.remove')}">${icons.close}</button></a>`).join('')}</div></section>` : ''}`;
     paint(box);
   } },
 };
@@ -256,9 +264,18 @@ tide.player.onchange = ({ state, index, position, duration, message }) => {
   if (changed) redraw(series);
 };
 
+// Clearing everything cannot be undone, so the button asks once more before it does.
+function clearHistory(button) {
+  if (button.dataset.sure) { Store.forget(); Tabs.mine.refresh($('#tab-mine')); toast(tide.t('watched.cleared')); return; }
+  button.dataset.sure = 1; button.textContent = tide.t('watched.sure');
+  setTimeout(() => { delete button.dataset.sure; button.textContent = tide.t('watched.clear'); }, 3000);
+}
+
 // ---------- Start ----------
 document.addEventListener('click', event => {
-  const target = event.target.closest('[data-open],[data-tab],[data-search],[data-back]'); if (!target) return;
+  const target = event.target.closest('[data-forget],[data-clear],[data-open],[data-tab],[data-search],[data-back]'); if (!target) return;
+  if (target.dataset.forget) { Store.forget(target.dataset.forget); return Tabs.mine.refresh($('#tab-mine')); }
+  if (target.dataset.clear !== undefined) return clearHistory(target);
   const { open, tab: name, search, back, resume } = target.dataset;
   if (open) openSeries(open, resume); else if (name) showTab(name); else if (search !== undefined) openSearch(); else if (back !== undefined) history.back();
 });
