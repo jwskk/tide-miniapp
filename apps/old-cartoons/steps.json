@@ -1,0 +1,113 @@
+[
+  {
+    "wait": {
+      "selector": "#tab-library .grid .card"
+    }
+  },
+  {
+    "expect": {
+      "selector": "#tab-library .grid .card",
+      "countMin": 6
+    }
+  },
+  {
+    "wait": 2500
+  },
+  {
+    "screenshot": "01-library.png"
+  },
+  {
+    "tap": "[data-era='1940s']"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "wait": {
+      "selector": "#tab-library .grid .card"
+    }
+  },
+  {
+    "tap": "#tab-library .grid .card"
+  },
+  {
+    "wait": {
+      "selector": ".push .eps .ep"
+    }
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "screenshot": "02-detail.png"
+  },
+  {
+    "tap": "[data-toggle-save]"
+  },
+  {
+    "expect": "document.querySelector('[data-toggle-save] span').textContent === tide.t('saved')"
+  },
+  {
+    "tap": "[data-play-main]"
+  },
+  {
+    "wait": {
+      "player": "playing"
+    }
+  },
+  {
+    "wait": 5000
+  },
+  {
+    "screenshot": "03-playing.png"
+  },
+  {
+    "player": "close"
+  },
+  {
+    "wait": 300
+  },
+  {
+    "tap": ".push [data-back]"
+  },
+  {
+    "wait": 400
+  },
+  {
+    "tap": "#bar [data-tab='history']"
+  },
+  {
+    "wait": {
+      "selector": "#tab-history .hist-item"
+    }
+  },
+  {
+    "expect": {
+      "selector": "#tab-history .grid .card",
+      "countMin": 1
+    }
+  },
+  {
+    "wait": 800
+  },
+  {
+    "screenshot": "04-history.png"
+  },
+  {
+    "tap": "#bar [data-tab='library']"
+  },
+  {
+    "type": {
+      "selector": "#search-input",
+      "text": "zzqqxx"
+    }
+  },
+  {
+    "wait": {
+      "selector": "#tab-library .state [data-reset-filter]"
+    }
+  },
+  {
+    "screenshot": "05-empty.png"
+  }
+]

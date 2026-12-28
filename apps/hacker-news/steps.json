@@ -1,0 +1,16 @@
+[
+  { "wait": { "selector": ".story:not(.ghost)" } },
+  { "expect": { "selector": ".story:not(.ghost)", "countMin": 5 } },
+  { "screenshot": "01-hn-top.png" },
+  { "tap": ".story:not(.ghost)" },
+  { "wait": { "selector": ".detail-card" } },
+  { "wait": { "selector": ".comment, .comments .state" } },
+  { "screenshot": "02-hn-detail.png" },
+  { "tap": "[data-save]" },
+  { "expect": "document.querySelector('[data-save]').textContent === tide.t('saved')" },
+  { "tap": "[data-back]" },
+  { "wait": 250 },
+  { "tap": "[data-tab='saved']" },
+  { "wait": { "selector": "#tab-saved .story" } },
+  { "screenshot": "03-hn-saved.png" }
+]

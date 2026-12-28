@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "community.archive.oldcartoons",
+  "name": "$name",
+  "version": "1.1.0",
+  "description": "$about",
+  "author": "jwskk",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "archive.org"
+  ],
+  "capabilities": [
+    "player"
+  ],
+  "background": {
+    "light": "#f6f3ec",
+    "dark": "#111114"
+  }
+}

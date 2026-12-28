@@ -1,0 +1,35 @@
+{
+  "tideapps": 1,
+  "name": "Tide Mini Apps",
+  "apps": [
+    {
+      "id": "community.archive.oldcartoons",
+      "version": "1.1.0",
+      "name": "老动画馆",
+      "names": {
+        "zh-Hans": "老动画馆",
+        "en": "Classic Cartoons"
+      },
+      "url": "community.archive.oldcartoons-1.1.0.tideapp",
+      "sha256": "c01eb8a191b2a0b026390117eab44d81943568af6dd522d93412c2ab75155dfd"
+    },
+    {
+      "id": "community.hackernews.reader",
+      "version": "1.2.0",
+      "name": "Hacker News",
+      "url": "community.hackernews.reader-1.2.0.tideapp",
+      "sha256": "c2c3a2fc1ef4b9889a0e5a3efd039145237a1838c1a5bb868d738df492b4aaeb"
+    },
+    {
+      "id": "community.dm84",
+      "version": "1.0.0",
+      "name": "动漫巴士",
+      "names": {
+        "zh-Hans": "动漫巴士",
+        "en": "Anime Bus"
+      },
+      "url": "community.dm84-1.0.0.tideapp",
+      "sha256": "8cc266c3a1aebc6c12f98e8ca83b87ef1ab1b56f8d92318259d37ce5ad707053"
+    }
+  ]
+}

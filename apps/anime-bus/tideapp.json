@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "community.dm84",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "author": "jwskk",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "dm84.tv",
+    "dm84.net",
+    "dm84.vip",
+    "dm84.top"
+  ],
+  "capabilities": [
+    "player"
+  ],
+  "background": {
+    "light": "#f6f7fa",
+    "dark": "#0e0f14"
+  }
+}
