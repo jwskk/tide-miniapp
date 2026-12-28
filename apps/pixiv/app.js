@@ -33,7 +33,7 @@ const Store = {
 }
 
 // ----- 登录状态 -----
-// 只相信网站的回答。缓存键带账号编号和语言，换账号后看不到前一个人的内容。
+// 只相信网站的回答。上次的状态只用来提前读取首页，确认之前什么也不显示。缓存键带账号编号和语言，换账号后看不到前一个人的内容。
 const Session = {user: null, state: 'checking', expired: false, error: null, turn: 0}
 const key = name => `${Session.user ? 'u' + Session.user.id : 'guest'}:${Site.lang}:${name}`
 
@@ -55,12 +55,13 @@ async function checkSession(why) {
   if (error && why === 'resume') return
   Object.assign(Session, {user, error, state: error ? 'error' : user ? 'in' : 'guest'})
   Session.expired = Boolean(before && !user && !error) || Session.expired && !user
+  if (!error) localStorage.setItem('last', user?.id || 'guest')
   settled()
   if (before?.id === user?.id && why !== 'start' && !error) return drawMe()
-  if (before) {
-    clearStack()
-    if (before.id !== user?.id) resetTabs()
-  } else resetTabs(['foryou', 'follow', 'me'])
+  if (before) clearStack()
+  Marks.reset()
+  resetTabs(before && before.id !== user?.id ? ['follow', 'marks', 'search', 'me'] : ['follow', 'marks', 'me'])
+  tabs.get('home')?.onsession()
 }
 
 // 回应说明登录可能变了：再问一次网站。真的变了就由上面的流程重画，返回 true。
@@ -130,47 +131,64 @@ const chips = (name, list, current) => `<div class="chips" role="tablist">${list
   `<button class="chip" role="tab" data-${name}="${value}" aria-selected="${value === current}">${esc(label)}</button>`).join('')}</div>`
 const choose = (box, name, value) => box.querySelectorAll(`[data-${name}]`).forEach(el =>
   el.setAttribute('aria-selected', String(el.dataset[name] === value)))
-const typeNames = {all: tide.t('type.all'), illust: tide.t('type.illust'), manga: tide.t('type.manga'), ugoira: tide.t('type.ugoira')}
+const typeNames = {foryou: tide.t('type.foryou'), all: tide.t('type.all'), illust: tide.t('type.illust'), manga: tide.t('type.manga'), ugoira: tide.t('type.ugoira')}
 const modeNames = {daily: tide.t('mode.daily'), weekly: tide.t('mode.weekly'), monthly: tide.t('mode.monthly'),
   rookie: tide.t('mode.rookie'), original: tide.t('mode.original'), male: tide.t('mode.male'), female: tide.t('mode.female'),
   daily_ai: tide.t('mode.daily_ai')}
 
 const Tabs = {
-  rank: {
-    label: tide.t('tab.rank'),
+  home: {
+    label: tide.t('tab.home'),
     build() {
-      const page = makePage('tab', segments('type', ['all', 'illust', 'manga'].map(type => [type, typeNames[type]]), 'all'))
+      const page = makePage('tab home', `<h1>${esc(tide.t('tab.home'))}</h1>` + segments('type', ['foryou', 'all', 'illust', 'manga'].map(type => [type, typeNames[type]]), ''))
       const bar = make('<div class="chip-bar"></div>')
       page.box.before(bar)
-      let [type, mode, feed] = ['all', 'daily', null]
-      const show = () => {
-        if (!Site.modes[type].includes(mode)) mode = 'daily'
-        bar.innerHTML = chips('mode', Site.modes[type].map(name => [name, modeNames[name]]), mode)
-        $('[aria-selected=true]', bar).scrollIntoView({block: 'nearest', inline: 'center'})
+      let [picked, type, mode, feed] = ['', '', 'daily', null]
+      // 按上次的登录状态提前要第一批，等确认了身份再决定用不用，省掉一次往返。
+      const last = localStorage.getItem('last')
+      let early = last && {who: last, batch: last === 'guest' ? Site.ranking('all', 'daily', 1) : Site.discover({id: last}, 0)}
+      early?.batch.catch(() => {})
+      const first = (who, load) => {
+        const ready = early?.who === who && early.batch
+        early = null
+        return ready || load()
+      }
+      const show = next => {
+        type = next
+        choose(page.el, 'type', type)
+        bar.hidden = type === 'foryou' || !type
         feed?.close()
+        feed = null
+        page.forget(page.box)
         page.box.scrollTop = 0
-        const [kind, list] = [type, mode]
-        feed = workFeed(page, page.box, {key: `rank:${Site.lang}:${kind}:${list}`, fresh: 600_000,
-          load: n => Site.ranking(kind, list, n), href: Site.home + 'ranking.php'})
+        if (!type) page.box.innerHTML = ghosts()
+        else if (type === 'foryou') member(page.box, tide.t('gate.foryou'), () => {
+          const user = Session.user
+          feed = workFeed(page, page.box, {key: key('foryou'), start: 0, fresh: 1_800_000,
+            load: round => round ? Site.discover(user, round) : first(user.id, () => Site.discover(user, 0))})
+        })
+        else {
+          if (!Site.modes[type].includes(mode)) mode = 'daily'
+          bar.innerHTML = chips('mode', Site.modes[type].map(name => [name, modeNames[name]]), mode)
+          $('[aria-selected=true]', bar).scrollIntoView({block: 'nearest', inline: 'center'})
+          const [kind, list] = [type, mode]
+          feed = workFeed(page, page.box, {key: `rank:${Site.lang}:${kind}:${list}`, fresh: 600_000, href: Site.home + 'ranking.php',
+            load: n => n === 1 && kind === 'all' && list === 'daily' ? first('guest', () => Site.ranking(kind, list, 1)) : Site.ranking(kind, list, n)})
+        }
       }
       page.el.addEventListener('click', event => {
         const next = event.target.closest('[data-type],[data-mode]')
         if (!next || next.getAttribute('aria-selected') === 'true') return
-        type = next.dataset.type || type
         mode = next.dataset.mode || mode
-        choose(page.el, 'type', type)
-        show()
+        if (next.dataset.type) picked = next.dataset.type
+        show(next.dataset.type || type)
       })
-      show()
-      return page
-    },
-  },
-  foryou: {
-    label: tide.t('tab.foryou'),
-    build() {
-      const page = makePage('tab', `<h1>${esc(tide.t('tab.foryou'))}</h1>`)
-      member(page.box, tide.t('gate.foryou'), () => workFeed(page, page.box, {key: key('foryou'), start: 0, fresh: 1_800_000,
-        load: round => Site.discover(Session.user, round)}))
+      // 没有手动选过时：登录了看推荐，游客看榜单。选过就留在原处，只有推荐的内容随账号重来。
+      page.onsession = () => {
+        const next = picked || (Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
+        if (next !== type || next === 'foryou') show(next)
+      }
+      show(Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
       return page
     },
   },
@@ -184,6 +202,7 @@ const Tabs = {
       return page
     },
   },
+  marks: {label: tide.t('tab.marks'), build: marksTab},
   search: {label: tide.t('tab.search'), build: searchTab},
   me: {label: tide.t('tab.me'), build: meTab},
 }
@@ -221,7 +240,7 @@ function drawBar() {
     `<button data-tab="${name}" ${name === current ? 'aria-current="page"' : ''}>${icon(name)}<span>${esc(tab.label)}</span></button>`).join('')
 }
 
-function resetTabs(names = ['foryou', 'follow', 'search', 'me']) {
+function resetTabs(names) {
   for (const name of names) {
     const page = tabs.get(name)
     if (!page) continue
@@ -299,7 +318,7 @@ function openSearch(raw) {
   document.activeElement?.blur()
   Store.searched(word)
   const page = makePage('push', backHead(word))
-  const bar = make(`<div class="chip-bar">${chips('kind', Object.entries(typeNames), 'all')}</div>`)
+  const bar = make(`<div class="chip-bar">${chips('kind', Object.entries(typeNames).slice(1), 'all')}</div>`)
   page.box.before(bar)
   let feed
   const show = async type => {
@@ -331,13 +350,25 @@ function openWork(id, seed) {
   const [stale, pictures, info] = box.children
   let reel = null
   let work = null
+  let film = null
   const heart = make(`<button class="heart" data-act="mark" hidden>${icon('heart')}</button>`)
   page.el.append(heart)
-  page.onclose = () => reel?.close()
+  page.onclose = () => {
+    film?.close()
+    reel?.close()
+  }
+  page.onhalt = deep => reel?.halt(deep)
+  page.onwake = () => reel?.resume()
+  page.oncover = () => film?.update()
 
   const picture = item => {
-    reel ||= new Reel(pictures, item, index => Viewer.open(work.sheets, index, last => page.el.isConnected && reel.go(last)))
+    reel ||= new Reel(pictures, item, full)
   }
+  const full = index => Viewer.open(work.sheets, index, last => {
+    if (!page.el.isConnected || !reel) return
+    reel.go(last)
+    film?.back()
+  }, film)
   const paintHeart = () => {
     heart.hidden = !work?.canMark
     heart.setAttribute('aria-pressed', String(Boolean(work?.marked)))
@@ -368,6 +399,10 @@ function openWork(id, seed) {
         workFeed(page, host.lastElementChild, {key: key('related:' + id), start: null, fresh: 1_800_000, load: cursor => Site.related(id, cursor, Session.user)})
       })
       Store.visit(item)
+      if (item.kind === 2) {
+        film = new Film(page, reel, item, () => full(0))
+        reel.film = film
+      }
     }
     const facts = $('.facts', info)
     page.forget(facts)
@@ -432,8 +467,9 @@ function openWork(id, seed) {
     work = null
     heart.hidden = true
     page.forget(box)
+    film?.close()
     reel?.close()
-    reel = null
+    film = reel = null
     pictures.replaceChildren()
     info.innerHTML = errorHTML(error, Site.workURL(id))
     tide.cache.delete(key('work:' + id)).catch(() => {})
@@ -458,7 +494,7 @@ function openWork(id, seed) {
     try {
       await Site.setBookmark(id, wanted, user)
       if (Session.user !== user) return
-      Marks.changed(id, wanted)
+      Marks.changed(work, wanted)
       tide.cache.delete(key('work:' + id)).catch(() => {})
       toast(wanted ? tide.t('mark.added') : tide.t('mark.removed'))
     } catch (error) {
@@ -610,7 +646,7 @@ function meTab() {
     page.forget(page.box)
     const seen = Store.get('history').length
     page.box.innerHTML = `<div class="account"></div>
-      ${Session.user ? `<div class="group">${row('bookmarks', 'heart', tide.t('my.marks'))}${row('people', 'follow', tide.t('my.people'))}</div>` : ''}
+      ${Session.user ? `<div class="group">${row('people', 'follow', tide.t('my.people'))}</div>` : ''}
       <div class="group">${row('history', 'clock', tide.t('my.history'), seen ? String(seen) : '')}</div>
       <p class="fine">${esc(tide.t('unofficial'))}</p>`
     const account = $('.account', page.box)
@@ -625,27 +661,45 @@ function meTab() {
 }
 const drawMe = () => tabs.get('me')?.onshow()
 
-// 收藏变动后，已打开的收藏列表去掉对应的卡片，下次进入重新读取。
+// ----- 收藏 -----
+// 在作品页收藏或取消后，回到这一栏时就地增减，不重新读取。新收藏要排在最前，等用户回到顶部才放进去，正在看的位置不动。
 const Marks = {
-  feed: null,
-  gone: new Set(),
-  changed(id, wanted) {
+  feed: null, changes: new Map(),
+  changed(item, on) {
     tide.cache.delete(key('marks')).catch(() => {})
-    if (wanted) this.gone.delete(String(id))
-    else this.gone.add(String(id))
+    this.changes.delete(item.id)
+    this.changes.set(item.id, {item, on, at: performance.now()})
   },
-  open() {
-    this.gone.clear()
-    const page = makePage('push', backHead(tide.t('my.marks')))
-    push(page)
-    const feed = workFeed(page, page.box, {key: key('marks'), start: 0, fresh: 0, load: offset => Site.bookmarks(Session.user, offset),
-      href: Site.authorURL(Session.user.id) + '/bookmarks/artworks',
-      empty: () => `<div class="state">${icon('heart')}<strong>${esc(tide.t('marks.empty'))}</strong><p>${esc(tide.t('marks.hint'))}</p></div>`})
-    page.onshow = () => {
-      if (!feed.wall || !this.gone.size) return
-      for (const card of feed.wall.cards) card.el.classList.toggle('gone', this.gone.has(card.el.item.id))
+  reset() {
+    this.changes.clear()
+  },
+  sync() {
+    const feed = this.feed
+    if (!feed?.el.isConnected || !this.changes.size) return
+    if (!feed.busy && !feed.count && [...this.changes.values()].some(change => change.on && change.at > feed.began)) return feed.open({force: true})
+    if (!feed.wall) return
+    for (const [id, {item, on, at}] of this.changes) {
+      // 变动之后才读取的列表已经包含它。
+      if (feed.began > at) this.changes.delete(id)
+      else if (!on && feed.seen.has(id)) feed.remove(id)
+      else if (on && !feed.seen.has(id) && feed.page.box.scrollTop < 8) feed.lead(item)
     }
+    if (!feed.count && feed.next == null) feed.draw({items: [], hidden: 0, next: null})
+    feed.look()
   },
+}
+
+function marksTab() {
+  const page = makePage('tab', `<h1>${esc(tide.t('tab.marks'))}</h1>`)
+  member(page.box, tide.t('gate.marks'), () => {
+    const user = Session.user
+    Marks.feed = workFeed(page, page.box, {key: key('marks'), start: 0, fresh: 60_000, load: offset => Site.bookmarks(user, offset),
+      href: Site.authorURL(user.id) + '/bookmarks/artworks', ondraw: () => Marks.sync(),
+      empty: () => `<div class="state">${icon('heart')}<strong>${esc(tide.t('marks.empty'))}</strong><p>${esc(tide.t('marks.hint'))}</p></div>`})
+  })
+  page.box.addEventListener('scroll', () => { if (page.box.scrollTop < 8) Marks.sync() }, {passive: true})
+  page.onshow = () => Marks.sync()
+  return page
 }
 
 function openPeople() {
@@ -676,7 +730,7 @@ function openHistory() {
         <button class="round" data-drop="${esc(item.id)}" aria-label="${esc(tide.t('remove.item', {name: title}))}">${icon('close')}</button></div>`)
       const link = $('.main', el)
       link.item = item
-      const pic = Pics.make([item.square, item.thumb], 'quiet')
+      const pic = Pics.make([item.thumb, item.square], 'quiet')
       link.prepend(pic)
       page.watch(pic)
       page.box.append(el)
@@ -705,10 +759,11 @@ const actions = {
   back: goBack, login,
   recheck: () => {
     Session.state = 'checking'
-    resetTabs(['foryou', 'follow', 'me'])
+    resetTabs(['follow', 'marks', 'me'])
+    tabs.get('home')?.onsession()
     checkSession('start')
   },
-  bookmarks: () => Marks.open(), people: openPeople, history: openHistory,
+  people: openPeople, history: openHistory,
 }
 
 document.addEventListener('click', event => {
@@ -747,6 +802,7 @@ document.addEventListener('keydown', event => {
 })
 
 tide.app.onresume = async ({away}) => {
+  Film.all.forEach(film => film.update())
   await checkSession('resume')
   if (away < 600_000 || stack.length || !root || root.box.scrollTop > 60) return
   root.feeds.forEach(feed => feed.paged || feed.busy || feed.open())
@@ -755,7 +811,7 @@ tide.app.onresume = async ({away}) => {
 // ----- 启动 -----
 history.replaceState({depth: 0}, '')
 if (typeof tide.image === 'function') {
-  showTab('rank')
+  showTab('home')
   checkSession('start')
 } else {
   document.body.classList.add('old')

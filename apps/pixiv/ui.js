@@ -11,10 +11,10 @@ const clamp = (n, low, high) => Math.min(high, Math.max(low, n))
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 const paths = {
-  rank: 'M5 20v-7h4v7M10 20V5h4v15M15 20v-10h4v10M3 20h18',
-  foryou: 'M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 17v4M17 19h4',
+  home: 'M3.5 11L12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5',
   follow: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5M16 3.5a4 4 0 0 1 0 7.5M18.5 15c2.2 1 3.5 3 3.5 6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  marks: 'M12 20.5S3 15 3 8.7C3 3.5 9.8 2.8 12 7.3c2.2-4.5 9-3.8 9 1.4 0 6.3-9 11.8-9 11.8z',
   me: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7',
   back: 'M15 5l-7 7 7 7', next: 'M9 6l6 6-6 6', close: 'M6 6l12 12M18 6L6 18',
   refresh: 'M20 11a8 8 0 1 0-1.5 6M20 4v7h-7',
@@ -23,7 +23,8 @@ const paths = {
   like: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 10v.5M15.5 10v.5M8 14.5c2 2.5 6 2.5 8 0',
   out: 'M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4',
   pages: 'M8 4h12v12H8zM16 16v4H4V8h4', play: 'M8 5l11 7-11 7z',
-  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', retry: 'M20 11a8 8 0 1 0-1.5 6M20 4v7h-7',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', pause: 'M8.5 5v14M15.5 5v14', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  retry: 'M20 11a8 8 0 1 0-1.5 6M20 4v7h-7',
 }
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`
 const short = new Intl.NumberFormat(tide.locale, {notation: 'compact', maximumFractionDigits: 1})
@@ -66,39 +67,130 @@ function errorHTML(error, href = Site.home) {
 }
 
 // ----- 图片 -----
-// 每张图最多试三次，间隔递增；最后一次改用列表给的原始小图。仍失败就留下占位，点一下再试。
+// 潮汐同时只装六张，先来后到，连缓存过的也要排队。所以在这里自己排：眼前的最先，看不见的最多占四个。
+const Slots = {
+  running: new Set(), waiting: new Set(), due: false,
+  add(job) {
+    this.waiting.add(job)
+    this.plan()
+  },
+  drop(job) {
+    if (this.waiting.delete(job) || this.running.delete(job)) this.plan()
+  },
+  // 等这一轮要装的都到齐，再挑最近的。
+  plan() {
+    if (this.due) return
+    this.due = true
+    queueMicrotask(() => {
+      this.due = false
+      while (this.running.size < 6 && this.waiting.size) {
+        const [far, job] = [...this.waiting].map(job => [job.far(), job]).reduce((best, next) => next[0] < best[0] ? next : best)
+        if (far >= 2 && [...this.running].filter(other => other.far() >= 2).length >= 4) return
+        this.waiting.delete(job)
+        this.running.add(job)
+        job.go()
+      }
+    })
+  },
+}
+
+// 每张图最多试三次，间隔递增；最后一次改用备用地址。仍失败就留下占位，点一下再试。
+// 同一个地址已经在别处显示着，就直接画过来；正在装，就等那一张。
 const Pics = {
+  live: new Map(), going: new Map(),
   make(urls, cls = '') {
     const [first, spare] = urls.filter(Boolean)
     const el = document.createElement('span')
     el.className = 'pic ' + cls
     el.innerHTML = '<img alt="" decoding="async" draggable="false">'
     el.tries = first ? [first, first, spare || first] : []
+    el.fans = new Set()
+    // 别处也在等同一张时，按最急的算。
+    el.job = {el, far: () => Math.min(...[el, ...el.fans].map(this.far)), go: () => this.load(el)}
     return el
+  },
+  // 离屏幕多远。清晰的大图排在眼前的小图之后，翻页图里旁边的页再往后。只看上下：页面滑入时左右还没到位。
+  far(el) {
+    const r = el.getBoundingClientRect()
+    return Math.max(0, r.top - innerHeight, -r.bottom) + (el.aside ? 3 : el.classList.contains('sharp') ? 1 : 0)
   },
   start(el) {
     if (el.on) return
     el.on = true
-    this.attempt(el, 0)
+    el.n = 0
+    el.classList.add('loading')
+    this.begin(el)
+    el.tell?.()
   },
-  attempt(el, n) {
+  begin(el) {
+    const url = el.tries[el.n]
+    if (!url) return this.giveUp(el)
+    const twin = this.live.get(url)?.values().next().value
+    if (twin && this.copy(el, twin)) return this.arrive(el, true)
+    const first = this.going.get(url)
+    if (first) {
+      el.ahead = first
+      return first.fans.add(el)
+    }
+    this.going.set(url, el)
+    Slots.add(el.job)
+  },
+  load(el) {
     const img = el.firstElementChild
-    if (!el.tries[n]) return this.giveUp(el)
     img.onload = () => {
-      el.classList.add('ready')
-      el.onready?.()
+      const fans = this.settle(el)
+      this.arrive(el)
+      fans.forEach(fan => this.begin(fan))
     }
     img.onerror = () => {
-      if (!el.on) return
+      const fans = this.settle(el)
       img.removeAttribute('src')
-      if (n + 1 >= el.tries.length) return this.giveUp(el)
-      el.timer = setTimeout(() => this.attempt(el, n + 1), [600, 1800][n])
+      for (const one of [el, ...fans]) this.again(one)
     }
-    img.src = Site.image(el.tries[n])
+    img.src = Site.image(el.tries[el.n])
+  },
+  settle(el) {
+    Slots.drop(el.job)
+    return this.release(el)
+  },
+  release(el) {
+    this.going.delete(el.tries[el.n])
+    const fans = [...el.fans]
+    el.fans.clear()
+    fans.forEach(fan => { fan.ahead = null })
+    return fans
+  },
+  again(el) {
+    if (++el.n >= el.tries.length) return this.giveUp(el)
+    el.timer = setTimeout(() => this.begin(el), [600, 1800][el.n - 1])
+  },
+  copy(el, twin) {
+    const from = $('canvas', twin) || twin.firstElementChild
+    const canvas = document.createElement('canvas')
+    canvas.width = from.naturalWidth || from.width
+    canvas.height = from.naturalHeight || from.height
+    try {
+      canvas.getContext('2d').drawImage(from, 0, 0)
+    } catch {
+      return false
+    }
+    el.append(canvas)
+    return true
+  },
+  arrive(el, atOnce = false) {
+    const url = el.tries[el.n]
+    if (!this.live.has(url)) this.live.set(url, new Set())
+    this.live.get(url).add(el)
+    el.classList.remove('loading')
+    el.classList.toggle('now', atOnce)
+    el.classList.add('ready')
+    el.tell?.()
   },
   giveUp(el) {
+    el.classList.remove('loading')
     el.classList.add('failed')
     if (!el.classList.contains('quiet')) el.insertAdjacentHTML('beforeend', `<span class="broken">${icon('retry')}<i>${esc(tide.t('image.retry'))}</i></span>`)
+    el.tell?.()
   },
   // 离屏很远时放掉图片，只留下同样大小的占位。
   stop(el) {
@@ -106,10 +198,39 @@ const Pics = {
     el.on = false
     clearTimeout(el.timer)
     const img = el.firstElementChild
+    const url = el.tries[el.n]
     img.onload = img.onerror = null
+    el.ahead?.fans.delete(el)
+    el.ahead = null
+    if (this.going.get(url) === el) this.handOver(el, url)
+    this.live.get(url)?.delete(el)
+    if (!this.live.get(url)?.size) this.live.delete(url)
     img.removeAttribute('src')
-    el.classList.remove('ready', 'failed')
+    const canvas = $('canvas', el)
+    if (canvas) {
+      canvas.width = 0
+      canvas.remove()
+    }
+    el.classList.remove('loading', 'ready', 'failed', 'now')
     $('.broken', el)?.remove()
+    el.tell?.()
+  },
+  // 装到一半的图还有别处在等：连名额一起交给它，下载不用重来。
+  handOver(el, url) {
+    const [heir, ...rest] = this.release(el)
+    if (!heir) return Slots.drop(el.job)
+    this.going.set(url, heir)
+    rest.forEach(fan => {
+      fan.ahead = heir
+      heir.fans.add(fan)
+    })
+    if (Slots.running.delete(el.job)) {
+      Slots.running.add(heir.job)
+      this.load(heir)
+    } else {
+      Slots.waiting.delete(el.job)
+      Slots.add(heir.job)
+    }
   },
   retry(el) {
     this.stop(el)
@@ -149,14 +270,31 @@ class Wall {
     const column = this.columns.reduce((best, next) => next.tall < best.tall - 0.01 ? next : best)
     column.el.append(card.el)
     column.tall += card.tall
+    card.column = column
+  }
+  card(item) {
+    const ratio = clamp(item.w / item.h, 0.5, 1.9)
+    return {id: item.id, el: this.build(item, ratio), tall: 1 / ratio + 0.28}
   }
   add(items) {
     for (const item of items) {
-      const ratio = clamp(item.w / item.h, 0.5, 1.9)
-      const card = {el: this.build(item, ratio), tall: 1 / ratio + 0.28}
+      const card = this.card(item)
       this.cards.push(card)
       this.place(card)
     }
+  }
+  // 加在最前：卡片重新排一遍，已经装好的图跟着走，不用重来。
+  lead(item) {
+    this.cards.unshift(this.card(item))
+    this.columns.forEach(column => { column.tall = 0 })
+    this.cards.forEach(card => this.place(card))
+  }
+  remove(id) {
+    const card = this.cards.find(card => card.id === id)
+    this.cards = this.cards.filter(other => other !== card)
+    card.column.tall -= card.tall
+    card.el.remove()
+    return card.el
   }
 }
 
@@ -212,6 +350,7 @@ class Feed {
     const mine = () => run === this.run && this.el.isConnected
     this.busy = true
     this.halted = false
+    this.began = performance.now()
     $('.stale', this.el).replaceChildren()
     if (!this.count) this.body.innerHTML = ghosts(this.kind)
     try {
@@ -222,6 +361,7 @@ class Feed {
         if (!force && this.count && (this.paged || this.page.box.scrollTop > 60)) return
         this.reset()
         this.draw(batch)
+        this.ondraw?.()
       }, {fresh: force ? 0 : this.fresh})
     } catch (error) {
       if (!mine()) return
@@ -276,8 +416,21 @@ class Feed {
     if (batch.paused) {
       this.tail.innerHTML = `<div class="tail-error"><p>${esc(tide.t('filter.paused'))}</p>${button('more', tide.t('filter.continue'))}</div>`
     } else if (this.next != null) this.tail.innerHTML = '<div class="spin"></div>'
-    else if (this.count) this.tail.innerHTML = `<p class="end">${esc(tide.t('end'))}</p>`
+    else if (this.count) this.tail.innerHTML = this.ending?.() ?? `<p class="end">${esc(tide.t('end'))}</p>`
     else this.tail.innerHTML = this.empty?.() ?? `<div class="state"><strong>${esc(tide.t('empty'))}</strong></div>`
+  }
+  // 收藏有增减时就地改，不重新读取。按位置翻页的列表，下一批的起点跟着移动。
+  lead(item) {
+    this.seen.add(item.id)
+    this.count++
+    if (this.next != null) this.next++
+    this.wall.lead(item)
+  }
+  remove(id) {
+    this.page.forget(this.wall.remove(id))
+    this.seen.delete(id)
+    this.count--
+    if (this.next != null) this.next--
   }
   // 说明出现在列表上方，已经往下滚动时补回它的高度，画面不动。
   tell(more) {
@@ -307,12 +460,15 @@ function makePage(cls, head) {
   const el = make(`<section class="page ${cls}">${head ? `<header>${head}</header>` : ''}<div class="scroll"></div></section>`)
   const box = $('.scroll', el)
   const pics = new Set()
-  // 潮汐一次只装六张，所以先要眼前的，再要上下一屏之内的。
   const near = new IntersectionObserver(rows => {
-    const away = row => Math.max(0, row.boundingClientRect.top - innerHeight, -row.boundingClientRect.bottom)
-    rows.sort((a, b) => away(a) - away(b) || a.boundingClientRect.top - b.boundingClientRect.top)
+    rows.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
     for (const row of rows) row.isIntersecting ? Pics.start(row.target) : Pics.stop(row.target)
   }, {root: box, rootMargin: '100% 0px'})
+  // 只有真正看得见的才跑加载动画；刚进入屏幕的图优先去装。
+  const seen = new IntersectionObserver(rows => {
+    for (const row of rows) row.target.classList.toggle('seen', row.isIntersecting)
+    Slots.plan()
+  }, {root: box})
   const late = new IntersectionObserver(rows => {
     for (const row of rows) if (row.isIntersecting) {
       late.unobserve(row.target)
@@ -324,10 +480,12 @@ function makePage(cls, head) {
     watch(pic) {
       pics.add(pic)
       near.observe(pic)
+      seen.observe(pic)
     },
     forget(root) {
       for (const pic of pics) if (root.contains(pic)) {
         near.unobserve(pic)
+        seen.unobserve(pic)
         Pics.stop(pic)
         pics.delete(pic)
       }
@@ -339,15 +497,23 @@ function makePage(cls, head) {
     },
     sleep() {
       near.disconnect()
+      seen.disconnect()
       pics.forEach(pic => Pics.stop(pic))
+      this.onhalt?.(true)
     },
     // 被盖住的页不再占用下载名额，已经装好的图留着，返回时立刻可见。
     pause() {
       near.disconnect()
+      seen.disconnect()
       pics.forEach(pic => pic.classList.contains('ready') || Pics.stop(pic))
+      this.onhalt?.(false)
     },
     wake() {
-      pics.forEach(pic => near.observe(pic))
+      for (const pic of pics) {
+        near.observe(pic)
+        seen.observe(pic)
+      }
+      this.onwake?.()
     },
     destroy() {
       this.sleep()
@@ -371,8 +537,10 @@ function settle() {
     // 看图和确认框是浮层，下面的页仍要看得见。
     const above = pages.slice(i + 1).filter(other => !other.overlay).length
     page.el.classList.toggle('under', above > 0)
+    if (page.covered !== above > 0) page.oncover?.(page.covered = above > 0)
     page.el.inert = i < pages.length - 1
-    const rest = ['', 'pause', 'sleep'][Math.min(above, 2)]
+    // 全屏看图时下面的页也不抢名额。
+    const rest = above > 1 ? 'sleep' : above || pages.slice(i + 1).some(other => other.solid) ? 'pause' : ''
     if (rest !== (page.rest || '')) page[rest || 'wake']?.()
     page.rest = rest
   })

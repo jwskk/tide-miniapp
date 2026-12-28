@@ -1,42 +1,56 @@
 'use strict'
 // 作品页里的横向翻页图，以及全屏看图。两处都先用小图垫底，清晰的图到了再盖上去。
 
+const ring = '<i class="ring"></i>'
+
 // 一页里的两层图。只有正在看的那页才装清晰的图。
-function makeSlide(cls) {
-  const el = make(`<div class="slide ${cls}"></div>`)
+// 状态写在 data-state：empty 什么都没有、转圈；partial 有小图、清晰的还在路上；shown；failed。
+function makeSlide(cls, onstate) {
+  const el = make(`<div class="slide ${cls}"><span class="wait">${ring}<b>${esc(tide.t('loading'))}</b></span></div>`)
+  const is = (pic, name) => Boolean(pic?.classList.contains(name))
   let small, large
+  const tell = () => {
+    const old = el.dataset.state
+    el.dataset.state = is(large, 'ready') ? 'shown' : is(small, 'ready') ? is(large, 'loading') ? 'partial' : 'shown'
+      : is(small, 'loading') || is(large, 'loading') ? 'empty' : is(small, 'failed') || is(large, 'failed') ? 'failed' : ''
+    if (old !== el.dataset.state) onstate?.()
+  }
+  const layer = (urls, name) => {
+    const pic = Pics.make(urls, name)
+    pic.tell = tell
+    el.append(pic)
+    return pic
+  }
   return {
     el,
-    // loaded：这一页有图可看以后才去装旁边的页。
-    show(sheet, sharp, loaded) {
-      if (!small && sheet.small) {
-        small = Pics.make([sheet.small], sheet.large ? 'quiet' : '')
-        el.prepend(small)
-      }
-      if (small) {
-        small.onready = loaded
-        if (small.classList.contains('ready')) loaded?.()
+    show(sheet, sharp) {
+      if (sheet.small) {
+        small ||= layer([sheet.small, sheet.spare], sheet.large ? 'quiet' : '')
+        small.aside = !sharp
         Pics.start(small)
       }
-      if (!sharp || !sheet.large) return
-      if (!large) {
-        large = Pics.make([sheet.large], 'sharp')
-        el.append(large)
-      }
-      Pics.start(large)
+      if (sharp && sheet.large) Pics.start(large ||= layer([sheet.large], 'sharp'))
+    },
+    // 有图可看了，才轮到旁边的页。
+    settled: () => ['partial', 'shown', 'failed'].includes(el.dataset.state),
+    // 全屏里正等着的那张接着装，不从头来。
+    pause() {
+      for (const pic of [small, large]) if (pic && !is(pic, 'ready') && !pic.fans.size) Pics.stop(pic)
     },
     hide() {
-      if (small) Pics.stop(small)
-      if (large) Pics.stop(large)
+      for (const pic of [small, large]) if (pic) Pics.stop(pic)
     },
   }
 }
+
+// 清晰图还没到时角落里的小提示。
+const hint = `<span class="hint">${ring}<b>${esc(tide.t('loading'))}</b></span>`
 
 class Reel {
   constructor(host, item, onopen) {
     this.slides = []
     this.index = 0
-    this.el = make(`<div class="reel-box"><div class="reel" style="aspect-ratio:${clamp(item.w / item.h, 0.62, 2.2)}"></div><span class="count" hidden></span></div>`)
+    this.el = make(`<div class="reel-box"><div class="reel" style="aspect-ratio:${clamp(item.w / item.h, 0.62, 2.2)}"></div>${hint}<span class="count" hidden></span></div>`)
     this.track = $('.reel', this.el)
     host.append(this.el)
     this.count = item.pages
@@ -48,6 +62,7 @@ class Reel {
     this.track.addEventListener('click', event => {
       const failed = event.target.closest('.pic.failed')
       if (failed) return Pics.retry(failed)
+      if (this.film?.tap()) return
       if (this.sheets[0].large) onopen(this.index)
     })
     // 旋转屏幕或改变窗口宽度时留在同一页。
@@ -57,7 +72,7 @@ class Reel {
   set(sheets) {
     this.sheets = sheets
     for (let i = this.slides.length; i < sheets.length; i++) {
-      const slide = makeSlide('')
+      const slide = makeSlide('', () => this.update())
       slide.el.setAttribute('role', 'button')
       slide.el.setAttribute('aria-label', tide.t('page', {n: i + 1}))
       this.slides.push(slide)
@@ -68,14 +83,29 @@ class Reel {
   draw(index) {
     this.index = index
     this.slides.forEach((slide, i) => { if (Math.abs(i - index) > 2) slide.hide() })
-    this.slides[index].show(this.sheets[index], true, () => {
-      if (this.index === index) for (const i of [index + 1, index - 1]) this.slides[i]?.show(this.sheets[i], false)
-    })
+    this.slides[index].show(this.sheets[index], true)
+    this.update()
     const badge = $('.count', this.el)
     badge.hidden = this.count < 2
     badge.textContent = `${index + 1} / ${this.count}`
   }
+  update() {
+    const slide = this.slides[this.index]
+    this.el.dataset.state = slide?.el.dataset.state || ''
+    this.film?.active && !this.film.order && !this.film.task && this.film.update()
+    if (!this.halted && slide?.settled()) for (const i of [this.index + 1, this.index - 1]) this.slides[i]?.show(this.sheets[i], false)
+  }
+  // 被别的页或全屏盖住：装到一半的停下；盖得更深时全部放掉。
+  halt(deep) {
+    this.halted = true
+    this.slides.forEach(slide => deep ? slide.hide() : slide.pause())
+  }
+  resume() {
+    this.halted = false
+    this.draw(this.index)
+  }
   go(index) {
+    if (index !== this.index) this.draw(index)
     const left = index * this.track.clientWidth
     if (Math.abs(this.track.scrollLeft - left) > 1) this.track.scrollTo({left, behavior: 'instant'})
   }
@@ -89,27 +119,31 @@ class Reel {
 // 手势全部由 Pointer 事件算出：双指缩放以手指中点为准，放大后拖动，原始大小时左右翻页、下滑关闭。
 const MAX = 5
 const Viewer = {
-  open(sheets, index, onclose) {
+  // film：动图。画面放进图片的位置，按钮放在最上层，关闭时由作品页收回。
+  open(sheets, index, onclose, film) {
     const el = make(`<div class="viewer" role="dialog" aria-modal="true" aria-label="${esc(tide.t('viewer'))}">
       <div class="stage"></div>
-      <div class="viewer-bar"><button class="round" data-act="back" aria-label="${esc(tide.t('close'))}">${icon('close')}</button><span class="num"></span></div></div>`)
-    const view = this.view = {el, stage: $('.stage', el), sheets, index, slides: new Map(), scale: 1, x: 0, y: 0, pull: 0, drop: 0}
+      ${hint}<div class="viewer-bar"><button class="round" data-act="back" aria-label="${esc(tide.t('close'))}">${icon('close')}</button><span class="num"></span></div></div>`)
+    const view = this.view = {el, stage: $('.stage', el), sheets, index, film, slides: new Map(), scale: 1, x: 0, y: 0, pull: 0, drop: 0}
     const color = document.createElement('meta')
     color.name = 'theme-color'
     color.content = '#000000'
     document.head.append(color)
     this.bind(view)
-    push({el, overlay: true, destroy: () => {
+    // 先接手正在装的图，再让下面的页停下。
+    $('#stack').append(el)
+    this.turn(view, index)
+    if (film) film.mount(view.slides.get(0).el, el)
+    push({el, overlay: true, solid: true, destroy: () => {
       color.remove()
       clearTimeout(view.tapTimer)
       removeEventListener('resize', view.resize)
       removeEventListener('keydown', view.keys)
-      view.slides.forEach(slide => slide.hide())
-      el.remove()
       this.view = null
       onclose(view.index)
+      view.slides.forEach(slide => slide.hide())
+      el.remove()
     }})
-    this.turn(view, index)
   },
 
   size: view => ({w: view.stage.clientWidth, h: view.stage.clientHeight}),
@@ -130,17 +164,21 @@ const Viewer = {
       view.slides.delete(i)
     }
     for (const i of [index, index + 1, index - 1]) {
-      if (!view.sheets[i]) continue
-      let slide = view.slides.get(i)
-      if (!slide) {
-        slide = makeSlide('full')
-        view.slides.set(i, slide)
-        view.stage.append(slide.el)
-      }
-      slide.show(view.sheets[i], i === index)
+      if (!view.sheets[i] || view.slides.has(i)) continue
+      const slide = makeSlide('full', () => this.update(view))
+      view.slides.set(i, slide)
+      view.stage.append(slide.el)
     }
+    view.slides.get(index).show(view.sheets[index], true)
+    this.update(view)
     $('.num', view.el).textContent = view.sheets.length > 1 ? `${index + 1} / ${view.sheets.length}` : ''
     this.paint(view)
+  },
+
+  update(view) {
+    const slide = view.slides.get(view.index)
+    view.el.dataset.state = slide?.el.dataset.state || ''
+    if (slide?.settled()) for (const i of [view.index + 1, view.index - 1]) view.slides.get(i)?.show(view.sheets[i], false)
   },
 
   paint(view) {
@@ -295,7 +333,7 @@ const Viewer = {
           event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2))
       }
       lastTap = {t: event.timeStamp, x: event.clientX, y: event.clientY}
-      view.tapTimer = setTimeout(() => view.el.classList.toggle('bare'), 310)
+      view.tapTimer = setTimeout(() => view.film?.tap() || view.el.classList.toggle('bare'), 310)
     }
 
     view.resize = () => {

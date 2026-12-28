@@ -76,10 +76,11 @@ const Site = (() => {
   // ----- 图片 -----
   const pic = url => typeof url === 'string' && /^https:\/\/([\w-]+\.)*pximg\.net\//.test(url) ? url : ''
   const image = url => tide.image(url, {referer})
-  // 列表给的是裁成方形的小图，换成同一张图保持比例的版本。
+  // 列表给的是裁成方形的小图，换成同一张图保持比例的版本。webp 与网站自己的列表相同，只有 jpg 的三分之一大。
+  // 列表、作品页和全屏都用这个地址垫底，装过一次就不用再装。
   function preview(url) {
     const m = /\/img\/((?:\d+\/){6}\d+(?:_p0)?)_[a-z]+1200\.jpg$/.exec(url)
-    return m ? 'https://i.pximg.net/c/540x540_70/img-master/img/' + m[1] + '_master1200.jpg' : url
+    return m ? 'https://i.pximg.net/c/540x540_10_webp/img-master/img/' + m[1] + '_master1200.jpg' : url
   }
 
   // ----- 作品：只有明确标为全年龄的才能进入界面 -----
@@ -202,8 +203,10 @@ const Site = (() => {
     if (!Array.isArray(sheets) || !sheets.length) throw fail('changed')
     const item = card({...raw, url: raw.urls.thumb || raw.urls.small})
     return {
-      ...item, thumb: pic(raw.urls.small) || item.thumb,
-      sheets: sheets.map(page => ({small: pic(page.urls.small), large: pic(page.urls.regular),
+      ...item, thumb: preview(pic(raw.urls.small)) || item.thumb,
+      // 动图第 0 帧的地址，用来判断扩展名。游客有时拿不到。
+      frame: /_ugoira0\.(jpg|png|gif)$/.exec(raw.urls.original || '')?.[1] || '',
+      sheets: sheets.map(page => ({small: preview(pic(page.urls.small)), spare: pic(page.urls.small), large: pic(page.urls.regular),
         w: Number(page.width) || 1, h: Number(page.height) || 1})),
       about: String(raw.description || ''), time: raw.createDate,
       tags: (raw.tags?.tags || []).filter(tag => tag.tag).map(tag => ({name: String(tag.tag),
@@ -212,6 +215,14 @@ const Site = (() => {
       commentsOff: Boolean(raw.commentOff), canMark: raw.isBookmarkable !== false,
       marked: Boolean(raw.bookmarkData),
     }
+  }
+
+  // 动图的每帧时长和取帧地址。只接受 work() 给出的作品，不另开绕过分级的入口。
+  async function ugoira(item, user) {
+    const body = await get(`/ajax/illust/${enc(item.id)}/ugoira_meta`, {user})
+    const place = /^https:\/\/i\.pximg\.net\/img-zip-ugoira\/(img\/(?:\d+\/){6}\d+)_ugoira/.exec(body.originalSrc || '')?.[1]
+    if (!place || !Array.isArray(body.frames) || !body.frames.length) throw fail('changed')
+    return {base: `https://i.pximg.net/img-original/${place}_ugoira`, delays: body.frames.map(row => Math.min(10_000, Math.max(10, Number(row.delay) || 100)))}
   }
 
   async function related(id, cursor, user) {
@@ -361,7 +372,7 @@ const Site = (() => {
   }
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
-  return {lang, modes, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, related,
+  return {lang, modes, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, related,
     comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
     home: base + '/', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()

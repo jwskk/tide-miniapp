@@ -40,8 +40,14 @@
   {"screenshot": "08-search"},
   {"eval": "history.back()"},
   {"expect": "stack.length === 0"},
+  {"tap": "[data-tab=marks]"},
+  {"wait": "#tabs .on .gate"},
+  {"tap": "[data-tab=home]"},
+  {"tap": "[data-type=foryou]"},
+  {"wait": "#tabs .on .gate"},
+  {"screenshot": "09-for-you"},
   {"tap": "[data-tab=me]"},
   {"wait": "#tabs .on [data-act=history]"},
-  {"screenshot": "09-me"},
+  {"screenshot": "10-me"},
   {"expect": "document.documentElement.scrollWidth === innerWidth"}
 ]
