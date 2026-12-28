@@ -117,6 +117,30 @@ header .seg { margin-left: -6px; }
 .ghost-row b { width: 55%; height: 15px; border-radius: 6px; background: var(--wash); }
 @keyframes pulse { to { opacity: .5; } }
 
+/* 横向小图 */
+.thumbs { position: relative; height: 104px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(-1 * var(--edge)); padding: 4px 0; }
+.track { position: relative; height: 96px; margin: 0 var(--edge); }
+.tile { position: absolute; top: 0; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; }
+.tile .pic { width: 100%; height: 100%; }
+.tile .pic img, .tile .pic canvas { object-position: 50% 0; }
+.tile .veiled { font-size: 11px; padding: 6px; }
+.tile .badge, .tile .flags i { height: 17px; padding: 0 4px; border-radius: 5px; font-size: 10px; gap: 2px; }
+.tile .badge { top: 4px; right: 4px; }
+.tile .badge svg { width: 10px; height: 10px; }
+.tile .flags { left: 4px; bottom: 4px; }
+.tile[aria-current]::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--tint); border-radius: 10px; box-shadow: inset 0 0 0 2px var(--bg); }
+.tile[aria-current]:active { opacity: 1; }
+.again { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--fill); color: var(--tint); font-size: 13px; font-weight: 600; }
+.near:not(:empty) { margin: 2px 0 10px; }
+
+/* 收藏后的相似作品 */
+.similar { position: absolute; z-index: 2; left: 50%; bottom: 0; width: 100%; max-width: 760px; padding: 0 var(--edge) calc(10px + var(--safe)); border-radius: 18px 18px 0 0; background: var(--bg); box-shadow: 0 -2px 20px rgba(0, 0, 0, .2), 0 0 0 1px var(--line); transform: translate(-50%, 105%); transition: transform .26s cubic-bezier(.32, .72, 0, 1); }
+.similar.on { transform: translate(-50%, 0); }
+.similar.held { transition: none; }
+.similar-head { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding-top: 4px; touch-action: none; }
+.similar-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+.similar-head .round { margin-right: -10px; color: var(--dim); }
+
 /* 状态 */
 .strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 12px; margin: 4px 0 12px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 1.4; }
 .strip .btn { flex: none; background: var(--bg); padding: 0 12px; }
@@ -198,11 +222,11 @@ header .seg { margin-left: -6px; }
 .talk h2, .more-works h2 { margin-bottom: 8px; }
 .talk .btn { margin-top: 6px; }
 .faint { font-size: 14px; color: var(--dim); }
-.heart { position: absolute; z-index: 1; right: 16px; bottom: calc(18px + var(--safe)); width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--dim); box-shadow: 0 2px 14px rgba(0, 0, 0, .24), 0 0 0 1px var(--line); }
+.heart { position: absolute; z-index: 1; right: 16px; bottom: max(calc(18px + var(--safe)), calc(14px + var(--lift, 0px))); transition: bottom .26s cubic-bezier(.32, .72, 0, 1); width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--dim); box-shadow: 0 2px 14px rgba(0, 0, 0, .24), 0 0 0 1px var(--line); }
 .heart svg { width: 28px; height: 28px; }
 .heart[aria-pressed=true] { color: var(--heart); }
 .heart[aria-pressed=true] svg { fill: currentColor; }
-.work .scroll { padding-bottom: calc(88px + var(--safe)); }
+.work .scroll { padding-bottom: calc(88px + var(--safe) + var(--lift, 0px)); }
 
 /* 评论 */
 .comment { display: flex; gap: 10px; padding: 10px 0; }
@@ -268,7 +292,7 @@ h3 { font-size: 13px; color: var(--dim); padding: 12px 0 4px; }
 .sheet-card p { text-align: center; padding: 0 8px 8px; font-size: 16px; }
 @keyframes shade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(60%); } }
-#toast { position: fixed; z-index: 9; left: 50%; bottom: calc(72px + var(--safe)); transform: translate(-50%, 12px); width: max-content; max-width: 86%; padding: 10px 16px; border-radius: 13px; background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; }
+#toast { position: fixed; z-index: 9; left: 50%; bottom: max(calc(72px + var(--safe)), calc(24px + var(--lift, 0px))); transform: translate(-50%, 12px); width: max-content; max-width: 86%; padding: 10px 16px; border-radius: 13px; background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 .old #bar { display: none; }
 

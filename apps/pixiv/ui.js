@@ -304,6 +304,139 @@ const ghosts = kind => kind === 'rows'
   : `<div class="wall ghosts" role="status" aria-label="${esc(tide.t('loading'))}">${[[1, 0.72, 1.4], [0.7, 1.2, 0.8]]
     .map(col => `<div class="col">${col.map(r => `<div class="ghost" style="aspect-ratio:${r}"></div>`).join('')}</div>`).join('')}</div>`
 
+// ----- 横向小图 -----
+// 每格一样宽，位置由序号决定，只画眼前左右各一屏。往左补内容时别的格子不动，所以画面不会跳。
+// ids 是全部编号，items 是已有的内容；看到还没有内容的格子时，用 need(序号) 去要。
+const TILE = 96
+const TILE_STEP = TILE + 8
+class Strip {
+  constructor(page, host, {pick, need, build}) {
+    Object.assign(this, {page, pick, need, build, ids: [], items: new Map(), gone: new Set(), tiles: new Map(), current: '', failed: -1, busy: false})
+    this.el = make('<div class="thumbs"><div class="track"></div></div>')
+    this.track = this.el.firstElementChild
+    host.append(this.el)
+    this.el.addEventListener('scroll', () => this.paint(), {passive: true})
+    this.el.addEventListener('click', event => {
+      const tile = event.target.closest('.tile')
+      if (!tile) return
+      event.stopPropagation()
+      const index = Number(tile.dataset.index)
+      if (index === this.failed) {
+        this.failed = -1
+        this.redraw(index)
+        return this.ask()
+      }
+      const item = this.items.get(this.ids[index])
+      if (item && item.id !== this.current) this.pick(item)
+    })
+    this.watcher = new ResizeObserver(() => this.paint())
+    this.watcher.observe(this.el)
+    page.parts.add(this)
+  }
+  // 换了作品或多了内容。center 为真时直接停在当前作品，不滚动过去。
+  set({ids = this.ids, items = [], current = this.current}, center = false) {
+    const same = ids.length === this.ids.length && ids.every((id, i) => id === this.ids[i])
+    items.forEach(item => this.items.set(item.id, item))
+    const before = this.current
+    // 作者新发了作品时编号整体后移，跟着挪，眼前的不动。
+    const moved = same || center ? 0 : ids.indexOf(current) - this.ids.indexOf(current)
+    this.current = current
+    this.ids = ids
+    this.track.style.width = ids.length * TILE_STEP - 8 + 'px'
+    if (moved && before) this.el.scrollLeft += moved * TILE_STEP
+    for (const [index, tile] of this.tiles) {
+      if (!same || tile.id !== ids[index] || !tile.full && this.items.has(tile.id) || [before, current].includes(tile.id)) this.drop(index)
+    }
+    if (center) this.el.scrollLeft = this.ids.indexOf(current) * TILE_STEP + TILE / 2 - (this.el.clientWidth - 2 * this.track.offsetLeft) / 2
+    this.paint()
+  }
+  paint() {
+    const wide = this.el.clientWidth
+    if (!wide || !this.ids.length) return
+    const at = x => Math.floor((x - this.track.offsetLeft) / TILE_STEP)
+    const left = this.el.scrollLeft
+    const [first, last] = [Math.max(0, at(left)), Math.min(this.ids.length - 1, at(left + wide))]
+    this.first = first
+    this.last = last
+    const some = Math.ceil(wide / TILE_STEP)
+    for (const index of this.tiles.keys()) if (index < first - 2 * some || index > last + 2 * some) this.drop(index)
+    for (let i = Math.max(0, first - some); i <= Math.min(this.ids.length - 1, last + some); i++) if (!this.tiles.has(i)) this.draw(i)
+    for (const [index, tile] of this.tiles) tile.pic?.classList.toggle('seen', index >= first && index <= last)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.ask(), 120)
+  }
+  draw(index) {
+    const id = this.ids[index]
+    const item = this.items.get(id)
+    const el = make(`<button class="tile" data-index="${index}" style="left:${index * TILE_STEP}px" ${id === this.current ? 'aria-current="true"' : ''}></button>`)
+    const tile = {id, el, full: Boolean(item), pic: null}
+    if (item) tile.pic = this.build(el, item)
+    else if (this.failed === index) el.append(make(`<span class="again">${icon('retry')}<i>${esc(tide.t('retry'))}</i></span>`))
+    else {
+      el.disabled = true
+      el.append(tile.pic = make(`<span class="pic ${this.gone.has(id) ? '' : 'loading'}"></span>`))
+    }
+    this.track.append(el)
+    this.tiles.set(index, tile)
+    if (tile.pic?.tries && !this.halted) Pics.start(tile.pic)
+  }
+  drop(index) {
+    const tile = this.tiles.get(index)
+    if (tile?.pic?.tries) Pics.stop(tile.pic)
+    tile?.el.remove()
+    this.tiles.delete(index)
+  }
+  redrawIfShown(id) {
+    const index = this.ids.indexOf(id)
+    if (this.tiles.has(index)) this.redraw(index)
+  }
+  redraw(index) {
+    this.drop(index)
+    this.draw(index)
+  }
+  // 眼前左右各多看两格，缺内容才去取；一次只取一批，没取完不再要。
+  async ask() {
+    if (this.busy || this.halted || this.closed) return
+    let index = -1
+    for (let i = Math.max(0, this.first - 2); i <= Math.min(this.ids.length - 1, this.last + 2) && index < 0; i++) {
+      if (!this.items.has(this.ids[i]) && !this.gone.has(this.ids[i])) index = i
+    }
+    if (index < 0 || this.failed >= 0) return
+    this.busy = true
+    try {
+      await this.need(index)
+    } catch (error) {
+      if (this.closed || await sessionDoubt(error) || this.closed) return
+      // 重试放在眼前离当前作品最近、还没有内容的那一格。
+      const here = Math.min(this.ids.indexOf(this.current), this.last)
+      while (index < here && !this.items.has(this.ids[index + 1]) && !this.gone.has(this.ids[index + 1])) index++
+      this.failed = index
+      this.redraw(index)
+    } finally {
+      this.busy = false
+      if (!this.closed) this.paint()
+    }
+  }
+  halt(deep) {
+    this.halted = true
+    clearTimeout(this.timer)
+    for (const {pic} of this.tiles.values()) if (pic?.tries && (deep || !pic.classList.contains('ready'))) Pics.stop(pic)
+  }
+  wake() {
+    this.halted = false
+    for (const {pic} of this.tiles.values()) if (pic?.tries) Pics.start(pic)
+    this.paint()
+  }
+  close() {
+    this.closed = true
+    clearTimeout(this.timer)
+    this.watcher.disconnect()
+    for (const index of [...this.tiles.keys()]) this.drop(index)
+    this.page.parts.delete(this)
+    this.el.remove()
+  }
+}
+
 // ----- 分批加载的列表 -----
 // 先画缓存，再静默刷新；滚到底部附近才取下一批。
 class Feed {
@@ -448,7 +581,7 @@ function makePage(cls, head) {
     }
   }, {root: box, rootMargin: '0px 0px 200px 0px'})
   return {
-    el, box, feeds: new Set(),
+    el, box, feeds: new Set(), parts: new Set(),
     watch(pic) {
       pics.add(pic)
       near.observe(pic)
@@ -471,6 +604,7 @@ function makePage(cls, head) {
       near.disconnect()
       seen.disconnect()
       pics.forEach(pic => Pics.stop(pic))
+      this.parts.forEach(part => part.halt(true))
       this.onhalt?.(true)
     },
     // 被盖住的页不再占用下载名额，已经装好的图留着，返回时立刻可见。
@@ -478,6 +612,7 @@ function makePage(cls, head) {
       near.disconnect()
       seen.disconnect()
       pics.forEach(pic => pic.classList.contains('ready') || Pics.stop(pic))
+      this.parts.forEach(part => part.halt(false))
       this.onhalt?.(false)
     },
     wake() {
@@ -485,12 +620,13 @@ function makePage(cls, head) {
         near.observe(pic)
         seen.observe(pic)
       }
+      this.parts.forEach(part => part.wake())
       this.onwake?.()
     },
     destroy() {
       this.sleep()
       late.disconnect()
-      for (const feed of [...this.feeds]) feed.close()
+      for (const part of [...this.feeds, ...this.parts]) part.close()
       this.onclose?.()
       el.remove()
     },

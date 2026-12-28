@@ -128,6 +128,22 @@ function workCard(page, item, ratio) {
   return el
 }
 
+// 横向小图里的一格：只标分级、页数和动图。
+function workTile(el, item) {
+  const title = item.title || tide.t('untitled')
+  el.setAttribute('aria-label', tide.t('by', {title, name: item.user.name}) + (rated(item) && ' ' + rated(item)))
+  el.insertAdjacentHTML('beforeend', `${kinds(item)}<span class="flags">${rated(item) && `<i>${rated(item)}</i>`}</span>`)
+  if (item.veiled) {
+    el.insertAdjacentHTML('afterbegin', `<span class="pic veiled">${esc(tide.t('veiled'))}</span>`)
+    return null
+  }
+  // 与列表和作品页同一个地址，点开时立刻有图。排在眼前的大图和动图之后。
+  const pic = Pics.make([item.thumb, item.square], 'quiet')
+  pic.aside = true
+  el.prepend(pic)
+  return pic
+}
+
 const workFeed = (page, host, options) => {
   const feed = new Feed(page, host, options)
   feed.open()
@@ -370,13 +386,21 @@ function openWork(id, seed) {
   let reel = null
   let work = null
   let film = null
+  let strip = null // 作者的相邻作品，切换作品时留着
+  let visit = null // 每看一个作品换一个，旧请求回来时对不上就作废
+  let turned = 0
   const heart = make(`<button class="heart" data-act="mark" hidden>${icon('heart')}</button>`)
   page.el.append(heart)
+  const similar = new Similar(page)
   page.onclose = () => {
+    similar.close()
     film?.close()
     reel?.close()
   }
-  page.onhalt = deep => reel?.halt(deep)
+  page.onhalt = deep => {
+    similar.close()
+    reel?.halt(deep)
+  }
   page.onwake = () => reel?.resume()
   page.oncover = () => film?.update()
 
@@ -396,9 +420,43 @@ function openWork(id, seed) {
     if (count) count.textContent = amount(work.marks)
   }
 
-  if (seed?.thumb) picture(seed)
-  else pictures.innerHTML = '<div class="ghost" style="aspect-ratio:1"></div>'
-  info.innerHTML = '<div class="ghosts lines"><i></i><i></i><i></i></div>'
+  const frame = () => {
+    info.innerHTML = '<div class="facts"><div class="top"></div><div class="near"></div><div class="rest"></div></div><section class="talk"></section><section class="more-works"></section>'
+    if (strip) $('.near', info).append(strip.el)
+  }
+  // 标题和作者两行。切换到相邻作品时先用小图里已有的内容。
+  const drawTop = item => {
+    const top = $('.top', info)
+    page.forget(top)
+    top.innerHTML = `<h2 class="title">${esc(item.title || tide.t('untitled'))}</h2>
+      <button class="author" data-author="${esc(item.user.id)}"><b>${esc(item.user.name)}</b>${icon('next')}</button>`
+    $('.author', top).prepend(avatar(page, item.user))
+    $('h1', page.el).textContent = item.title || tide.t('untitled')
+  }
+  const drawNear = (item, center) => {
+    if (!item.near) return
+    const user = item.user.id
+    if (!strip) {
+      strip = new Strip(page, $('.near', info), {
+        build: workTile, pick: next => turn(next.id, {...next, user: {...next.user, avatar: next.user.avatar || work?.user.avatar || ''}}),
+        need: async index => {
+          const own = strip
+          const from = Math.max(0, index - 15)
+          const list = own.ids.slice(from, from + 30).filter(key => !own.items.has(key) && !own.gone.has(key))
+          const found = await Site.authorWorks(user, list, 0, Session.user)
+          if (own.closed) return
+          own.set({items: found.items})
+          // 网站没给内容的是已删除或看不到的，留一个空格，不再去要。
+          list.filter(key => !own.items.has(key)).forEach(key => {
+            own.gone.add(key)
+            own.redrawIfShown(key)
+          })
+        },
+      })
+      center = true
+    }
+    strip.set({ids: item.near.ids, items: item.near.items, current: item.id}, center)
+  }
 
   const draw = item => {
     const first = !work
@@ -407,91 +465,130 @@ function openWork(id, seed) {
     picture(item)
     reel.count = item.sheets.length
     reel.set(item.sheets)
-    $('h1', page.el).textContent = item.title || tide.t('untitled')
-    // 第二次绘制只换信息，评论和相关作品不重来。
-    if (first) {
-      info.innerHTML = '<div class="facts"></div><section class="talk"></section><section class="more-works"></section>'
-      page.lazy($('.talk', info), () => talk(item))
-      page.lazy($('.more-works', info), () => {
-        const host = $('.more-works', info)
-        host.innerHTML = `<h2>${esc(tide.t('related'))}</h2><div></div>`
-        workFeed(page, host.lastElementChild, {key: key('related:' + id), start: null, fresh: 1_800_000, load: cursor => Site.related(id, cursor, Session.user)})
-      })
-      Store.visit(item)
-      if (item.kind === 2) {
-        film = new Film(page, reel, item, () => full(0))
-        reel.film = film
-      }
-    }
-    const facts = $('.facts', info)
-    page.forget(facts)
-    facts.innerHTML = `
-      <h2 class="title">${esc(item.title || tide.t('untitled'))}</h2>
-      <button class="author" data-author="${esc(item.user.id)}"><b>${esc(item.user.name)}</b>${icon('next')}</button>
+    if (!$('.facts', info)) frame()
+    drawTop(item)
+    const rest = $('.rest', info)
+    rest.innerHTML = `
       <p class="meta"><time>${esc(new Date(item.time).toLocaleString(tide.locale, {dateStyle: 'medium', timeStyle: 'short'}))}</time>
         ${rated(item) && `<span class="flag">${rated(item)}</span>`}${item.ai ? `<span class="flag">${esc(tide.t('ai'))}</span>` : ''}</p>
       <p class="meta counts"><span aria-label="${esc(tide.t('views', {n: item.views}))}">${icon('view')}${amount(item.views)}</span>
         <span aria-label="${esc(tide.t('likes', {n: item.likes}))}">${icon('like')}${amount(item.likes)}</span>
         <span aria-label="${esc(tide.t('marks', {n: item.marks}))}">${icon('heart')}<b data-count="marks">${amount(item.marks)}</b></span></p>
-      ${item.kind === 2 ? `<div class="strip"><span>${esc(tide.t('ugoira'))}</span><button class="btn" data-href="${esc(Site.workURL(id))}">${esc(tide.t('ugoira.open'))}</button></div>` : ''}
+      ${item.kind === 2 ? `<div class="strip"><span>${esc(tide.t('ugoira'))}</span><button class="btn" data-href="${esc(Site.workURL(item.id))}">${esc(tide.t('ugoira.open'))}</button></div>` : ''}
       <div class="about"></div>
       <div class="tags">${item.tags.map(tag => `<button data-word="${esc(tag.name)}"><span>#${esc(tag.name)}</span>${tag.translation && tag.translation !== tag.name ? `<small>${esc(tag.translation)}</small>` : ''}</button>`).join('')}</div>
-      <button class="btn wide" data-href="${esc(Site.workURL(id))}">${esc(tide.t('openSite'))}${icon('out')}</button>`
-    $('.author', facts).prepend(avatar(page, item.user))
-    const about = $('.about', facts)
+      <button class="btn wide" data-href="${esc(Site.workURL(item.id))}">${esc(tide.t('openSite'))}${icon('out')}</button>`
+    const about = $('.about', rest)
     about.append(Site.content(item.about))
     fold(about)
     paintHeart()
+    drawNear(item, first && !strip?.ids.includes(item.id))
+    // 第二次绘制只换信息，评论和相关作品不重来。
+    if (!first) return
+    page.lazy($('.talk', info), () => talk(item))
+    page.lazy($('.more-works', info), () => {
+      const host = $('.more-works', info)
+      host.innerHTML = `<h2>${esc(tide.t('related'))}</h2><div></div>`
+      workFeed(page, host.lastElementChild, {key: key('related:' + item.id), start: null, fresh: 1_800_000, load: cursor => Site.related(item.id, cursor, Session.user)})
+    })
+    Store.visit(item)
+    if (item.kind === 2) {
+      film = new Film(page, reel, item, () => full(0))
+      reel.film = film
+    }
   }
 
   const talk = async item => {
     const host = $('.talk', info)
+    const mine = visit
     host.innerHTML = `<h2>${esc(tide.t('comments'))}</h2>`
     if (item.commentsOff) return host.insertAdjacentHTML('beforeend', `<p class="faint">${esc(tide.t('comments.off'))}</p>`)
     const list = make('<div class="spin"></div>')
     host.append(list)
     try {
-      const found = await Site.comments(id, 0, 4, Session.user)
-      if (!page.el.isConnected) return
+      const found = await Site.comments(item.id, 0, 4, Session.user)
+      if (!page.el.isConnected || mine !== visit) return
       if (!found.items.length) return list.replaceWith(make(`<p class="faint">${esc(tide.t('comments.none'))}</p>`))
       const shown = found.items.slice(0, 3)
       list.replaceWith(...shown.map(row => commentRow(page, row)))
       if (found.next != null || found.items.length > 3) host.insertAdjacentHTML('beforeend', button('comments', tide.t('comments.all'), 'wide'))
     } catch (error) {
-      if (await sessionDoubt(error) || !page.el.isConnected) return
+      if (mine !== visit || await sessionDoubt(error) || !page.el.isConnected || mine !== visit) return
       list.replaceWith(make(`<div class="tail-error" role="alert"><p>${esc(reason(error))}</p>${button('talk', tide.t('retry'))}</div>`))
     }
   }
 
-  const load = async () => {
-    stale.replaceChildren()
-    await Session.ready
-    if (!page.el.isConnected) return
-    try {
-      await tide.cache.show(key('work:' + id), () => Site.work(id, Session.user), async (item, state) => {
-        if (!page.el.isConnected) return
-        if (!state.error) return draw(item)
-        // 作品已删除或账号不再能看时，不能继续显示缓存。
-        if (['missing', 'limited', 'login'].includes(state.error.code)) return gone(state.error)
-        if (await sessionDoubt(state.error)) return
-        stale.innerHTML = `<div class="strip"><span>${esc(tide.t('stale'))} ${esc(reason(state.error))}</span>${button('retry', tide.t('retry'))}</div>`
-      })
-    } catch (error) {
-      if (await sessionDoubt(error) || !page.el.isConnected) return
-      if (['missing', 'limited', 'login'].includes(error.code)) return gone(error)
-      info.innerHTML = errorHTML(error, Site.workURL(id))
-    }
-  }
-  const gone = error => {
+  // 停下上一个作品的一切：没完成的请求作废，图片、动图、评论和相关作品都放掉。
+  const clean = () => {
+    visit = Symbol()
     work = null
     heart.hidden = true
+    heart.disabled = false
+    similar.close()
+    for (const feed of [...page.feeds]) feed.close()
     page.forget(box)
     film?.close()
     reel?.close()
     film = reel = null
+    stale.replaceChildren()
     pictures.replaceChildren()
-    info.innerHTML = errorHTML(error, Site.workURL(id))
-    tide.cache.delete(key('work:' + id)).catch(() => {})
+  }
+
+  // 换到同一作者的另一个作品：不叠新页，返回一次就回到进来之前的地方。
+  const turn = async (next, item) => {
+    const hurried = performance.now() - turned < 500
+    turned = performance.now()
+    clean()
+    const mine = visit
+    id = next
+    box.scrollTop = 0
+    if (item.thumb) picture(item)
+    else pictures.innerHTML = '<div class="ghost" style="aspect-ratio:1"></div>'
+    frame()
+    drawTop(item)
+    $('.rest', info).innerHTML = '<div class="ghosts lines"><i></i><i></i></div>'
+    strip.set({current: id}, true)
+    // 连着点时等一等，只取最后停下的那个。
+    if (hurried) await Site.sleep(250)
+    if (mine === visit) load()
+  }
+
+  const load = async () => {
+    const mine = visit
+    const own = id
+    const here = () => page.el.isConnected && mine === visit
+    stale.replaceChildren()
+    await Session.ready
+    if (!here()) return
+    try {
+      await tide.cache.show(key('work:' + own), () => Site.work(own, Session.user), async (item, state) => {
+        if (!here()) return
+        if (!state.error) return draw(item)
+        // 作品已删除或账号不再能看时，不能继续显示缓存。
+        if (['missing', 'limited', 'login'].includes(state.error.code)) return gone(state.error)
+        if (await sessionDoubt(state.error) || !here()) return
+        stale.innerHTML = `<div class="strip"><span>${esc(tide.t('stale'))} ${esc(reason(state.error))}</span>${button('retry', tide.t('retry'))}</div>`
+      })
+    } catch (error) {
+      if (!here() || await sessionDoubt(error) || !here()) return
+      if (['missing', 'limited', 'login'].includes(error.code)) return gone(error)
+      fault(error)
+    }
+  }
+  // 从相邻作品切换过来的，出错时仍留着那条小图，可以换别的看。
+  const fault = error => {
+    if (!strip) {
+      info.innerHTML = errorHTML(error, Site.workURL(id))
+      return
+    }
+    $('.rest', info).innerHTML = errorHTML(error, Site.workURL(id))
+    for (const part of info.querySelectorAll('.talk, .more-works')) part.replaceChildren()
+  }
+  const gone = error => {
+    const own = id
+    clean()
+    fault(error)
+    tide.cache.delete(key('work:' + own)).catch(() => {})
   }
 
   const mark = async () => {
@@ -500,27 +597,31 @@ function openWork(id, seed) {
       if (await ask(tide.t('gate.mark'), tide.t('login'))) login()
       return
     }
-    const wanted = !work.marked
+    const target = work
+    const wanted = !target.marked
     const user = Session.user
+    // 等网站回答时可能已经换了作品，只改原来那个。
     const change = on => {
-      work.marked = on
-      work.marks = Math.max(0, (Number(work.marks) || 0) + (on ? 1 : -1))
-      paintHeart()
+      target.marked = on
+      target.marks = Math.max(0, (Number(target.marks) || 0) + (on ? 1 : -1))
+      if (work === target) paintHeart()
     }
     change(wanted)
     heart.disabled = true
+    if (!wanted) similar.close()
     try {
-      await Site.setBookmark(id, wanted, user)
+      await Site.setBookmark(target.id, wanted, user)
       if (Session.user !== user) return
-      Marks.changed(work, wanted)
-      tide.cache.delete(key('work:' + id)).catch(() => {})
+      Marks.changed(target, wanted)
+      tide.cache.delete(key('work:' + target.id)).catch(() => {})
       toast(wanted ? tide.t('mark.added') : tide.t('mark.removed'))
+      if (wanted && work === target && topPage() === page) similar.open(target.id)
     } catch (error) {
       if (await sessionDoubt(error)) return
       change(!wanted)
       toast(`${tide.t('mark.failed')} ${reason(error)}`)
     } finally {
-      heart.disabled = false
+      if (work === target) heart.disabled = false
     }
   }
 
@@ -530,10 +631,99 @@ function openWork(id, seed) {
     if (!work && Session.user) await checkSession('resume')
     if (level === Session.user?.level) load()
   }
-  page.act = {retry, mark, talk: () => talk(work), comments: () => openComments(id)}
+  page.act = {retry, mark, talk: () => talk(work), comments: () => openComments(work.id), similar: () => similar.close()}
   page.onlogin = load
+  if (seed?.thumb) picture(seed)
+  else pictures.innerHTML = '<div class="ghost" style="aspect-ratio:1"></div>'
+  info.innerHTML = '<div class="ghosts lines"><i></i><i></i><i></i></div>'
   push(page)
   load()
+}
+
+// ----- 收藏后的相似作品 -----
+// 从底部滑出一条，不拦住下面的页面。取不到就安静收起：收藏本身已经成功了。
+class Similar {
+  constructor(page) {
+    Object.assign(this, {page, el: null, strip: null})
+  }
+  open(id) {
+    this.close()
+    const el = this.el = make(`<section class="similar" aria-label="${esc(tide.t('similar'))}"><div class="similar-head"><h2>${esc(tide.t('similar'))}</h2>
+      <button class="round" data-act="similar" aria-label="${esc(tide.t('close'))}">${icon('close')}</button></div></section>`)
+    this.page.el.append(el)
+    let next = null
+    // 后面先留几个空格，滑到那里再取下一批。
+    const pad = () => next == null ? [] : ['wait1', 'wait2', 'wait3']
+    const strip = this.strip = new Strip(this.page, el, {
+      build: workTile, pick: item => openWork(item.id, item),
+      need: async () => {
+        // 页面底部的相关作品已经取过时直接用，不再请求。
+        const saved = next === 'related' && await tide.cache.get(key('related:' + id))
+        const batch = saved ? saved.value : await Site.similar(id, next, Session.user)
+        if (strip.closed) return
+        next = batch.next
+        const items = batch.items.filter(item => item.id !== String(id) && !strip.items.has(item.id))
+        const ids = strip.ids.filter(key => !key.startsWith('wait')).concat(items.map(item => item.id))
+        if (!ids.length) return this.close()
+        strip.set({ids: ids.concat(pad()), items})
+      },
+    })
+    strip.set({ids: Array.from({length: 8}, (_, i) => 'wait' + i)})
+    this.lift(el.offsetHeight)
+    el.getBoundingClientRect()
+    el.classList.add('on')
+    // 第一批失败也一样收起；后面的批次失败才留一个小的重试。
+    const need = strip.need
+    strip.need = async index => {
+      try {
+        await need(index)
+      } catch (error) {
+        if (strip.items.size) throw error
+        this.close()
+      }
+    }
+    this.swipe(el)
+  }
+  // 悬浮按钮和提示让到面板上方。
+  lift(height) {
+    document.documentElement.style.setProperty('--lift', height + 'px')
+  }
+  swipe(el) {
+    const head = $('.similar-head', el)
+    let from = null
+    head.addEventListener('pointerdown', event => {
+      if (event.target.closest('button')) return
+      from = {y: event.clientY, t: event.timeStamp}
+      try {
+        head.setPointerCapture(event.pointerId)
+      } catch {} // 手指可能已经离开
+      el.classList.add('held')
+    })
+    head.addEventListener('pointermove', event => {
+      if (from) el.style.transform = `translate(-50%, ${Math.max(0, event.clientY - from.y)}px)`
+    })
+    const end = event => {
+      if (!from) return
+      const down = event.clientY - from.y
+      const fast = down / Math.max(1, event.timeStamp - from.t) > 0.5
+      from = null
+      el.classList.remove('held')
+      el.style.transform = ''
+      if (event.type === 'pointerup' && (down > 48 || fast && down > 12)) this.close()
+    }
+    head.addEventListener('pointerup', end)
+    head.addEventListener('pointercancel', end)
+  }
+  close() {
+    const {el, strip} = this
+    if (!el) return
+    this.el = this.strip = null
+    this.lift(0)
+    el.classList.remove('on')
+    el.inert = true
+    strip.close()
+    setTimeout(() => el.remove(), calm.matches ? 0 : 260)
+  }
 }
 
 // 太长的说明先收起。

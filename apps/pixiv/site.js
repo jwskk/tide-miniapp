@@ -192,6 +192,12 @@ const Site = (() => {
   }
 
   // ----- 作品页 -----
+  // 同一作者的全部作品编号，由新到旧，与网页从左到右的顺序相同。网站只给当前作品两侧各六个的内容，其余按编号再取。
+  function neighbours(map) {
+    const list = Object.keys(map || {}).sort((a, b) => b - a)
+    return list.length > 1 ? {ids: list, items: sift(Object.values(map).filter(Boolean))} : null
+  }
+
   async function work(id, user) {
     const raw = await get('/ajax/illust/' + enc(id), {user})
     // 游客看 R-18 时网站给空地址。账号没开 R-18G 时网站仍会给出地址，只是自己不显示，这里同样不显示。
@@ -214,7 +220,7 @@ const Site = (() => {
         translation: String(Object.values(tag.translation || {}).find(Boolean) || '')})),
       views: raw.viewCount, likes: raw.likeCount, marks: raw.bookmarkCount,
       commentsOff: Boolean(raw.commentOff), canMark: raw.isBookmarkable !== false,
-      marked: Boolean(raw.bookmarkData),
+      marked: Boolean(raw.bookmarkData), near: neighbours(raw.userIllusts),
     }
   }
 
@@ -240,6 +246,15 @@ const Site = (() => {
     const body = await get('/ajax/illust/recommend/illusts?' + ids('illust_ids', cursor.slice(0, 18)), {user})
     const rest = cursor.slice(18)
     return {items: sift(body.illusts), next: rest.length ? rest : null}
+  }
+
+  // 收藏后的“相似作品”：先用网页手机版收藏后的那个接口，滑到末尾再接上相关作品。
+  async function similar(id, cursor, user) {
+    if (cursor) return related(id, cursor === 'related' ? null : cursor, user)
+    const body = await get(`/touch/ajax/recommender/related/illust?illust_id=${enc(id)}&limit=20&recommend_zone=booster`, {user})
+    const byId = new Map(body.illusts?.map(raw => [String(raw.id), raw]))
+    if (!Array.isArray(body.related)) throw fail('changed')
+    return {items: sift(body.related.map(key => byId.get(String(key)))), next: 'related'}
   }
 
   const comment = raw => ({id: String(raw.id), user: {id: String(raw.userId), name: String(raw.userName || ''), avatar: pic(raw.img)},
@@ -379,7 +394,7 @@ const Site = (() => {
   }
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
-  return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, file, check, related,
+  return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, file, check, related, similar,
     comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
     home: base + '/', settingsURL: base + '/settings/viewing', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()
