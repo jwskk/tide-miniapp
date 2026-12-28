@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "community.pixiv.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "pixiv.net",
+    "pximg.net"
+  ],
+  "capabilities": [
+    "login"
+  ],
+  "background": {
+    "light": "#ffffff",
+    "dark": "#121316"
+  }
+}

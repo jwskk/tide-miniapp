@@ -1,0 +1,367 @@
+'use strict'
+// pixiv 的地址、会话、解析和分级过滤都在这里。登录凭据由潮汐管理，小程序看不到。
+const Site = (() => {
+  const base = 'https://www.pixiv.net'
+  const referer = base + '/'
+  const lang = /^zh/i.test(tide.locale) ? (/hant|[-_](tw|hk|mo)/i.test(tide.locale) ? 'zh_tw' : 'zh')
+    : (/^(ja|ko)/i.exec(tide.locale)?.[0].toLowerCase() || 'en')
+  const fail = (code, extra) => Object.assign(new Error(code), {code, ...extra})
+  const sleep = ms => new Promise(done => setTimeout(done, ms))
+  const enc = encodeURIComponent
+
+  // ----- 请求 -----
+  // 同时最多三个请求。遇到 429 后先停一会儿，期间不再打扰网站。
+  let running = 0
+  let coolUntil = 0
+  const waiting = []
+  async function slot(run) {
+    if (running >= 3) await new Promise(go => waiting.push(go))
+    else running++
+    try {
+      return await run()
+    } finally {
+      if (waiting.length) waiting.shift()()
+      else running--
+    }
+  }
+
+  async function request(path, {user = null, form, accept = 'application/json'} = {}) {
+    const left = Math.ceil((coolUntil - Date.now()) / 1000)
+    if (left > 0) throw fail('rate', {seconds: left})
+    const options = {
+      credentials: user ? 'include' : 'omit', timeout: 20000,
+      headers: {accept, 'x-requested-with': 'XMLHttpRequest'},
+    }
+    if (form) {
+      options.method = 'POST'
+      options.headers['content-type'] = 'application/x-www-form-urlencoded; charset=UTF-8'
+      options.body = new URLSearchParams(form).toString()
+    }
+    const send = () => slot(() => tide.fetch(base + path, options))
+    let res
+    try {
+      res = await send()
+    } catch (error) {
+      // 读取偶尔会断一次，重试一次就好。写入从不自动重发。
+      if (form || error.code !== 'network') throw error
+      await sleep(700)
+      res = await send()
+    }
+    if (res.status === 429) {
+      const seconds = Math.min(120, Math.max(5, Number(res.headers['retry-after']) || 30))
+      coolUntil = Date.now() + seconds * 1000
+      throw fail('rate', {seconds})
+    }
+    // 潮汐与其他标签共享登录。回应属于别的账号时不能使用。
+    const owner = res.headers['x-userid']
+    if (user?.id && owner && owner !== user.id) throw fail('session')
+    if ([400, 401, 403].includes(res.status)) throw fail(user ? 'session' : 'login', {status: res.status})
+    if (res.status === 404) throw fail('missing')
+    if (res.status !== 200) throw fail('http', {status: res.status})
+    return res.text
+  }
+
+  async function get(path, options) {
+    const text = await request(path + (path.includes('?') ? '&' : '?') + 'lang=' + lang, options)
+    let data
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw fail('changed')
+    }
+    if (data?.error || data?.body == null) throw fail('changed')
+    return data.body
+  }
+
+  // ----- 图片 -----
+  const pic = url => typeof url === 'string' && /^https:\/\/([\w-]+\.)*pximg\.net\//.test(url) ? url : ''
+  const image = url => tide.image(url, {referer})
+  // 列表给的是裁成方形的小图，换成同一张图保持比例的版本。
+  function preview(url) {
+    const m = /\/img\/((?:\d+\/){6}\d+(?:_p0)?)_[a-z]+1200\.jpg$/.exec(url)
+    return m ? 'https://i.pximg.net/c/540x540_70/img-master/img/' + m[1] + '_master1200.jpg' : url
+  }
+
+  // ----- 作品：只有明确标为全年龄的才能进入界面 -----
+  const rating = raw => raw.xRestrict ?? raw.x_restrict
+  const suitable = raw => rating(raw) === 0 || rating(raw) === '0'
+
+  function card(raw) {
+    const thumb = pic(raw.url)
+    return {
+      id: String(raw.id), title: String(raw.title || ''),
+      kind: Number(raw.illustType ?? raw.type) || 0,
+      w: Number(raw.width) || 1, h: Number(raw.height) || 1,
+      pages: Number(raw.pageCount ?? raw.page_count) || 1,
+      ai: Number(raw.aiType ?? raw.ai_type) === 2,
+      thumb: preview(thumb), square: thumb,
+      user: {id: String(raw.userId ?? raw.user_id ?? ''),
+        name: String(raw.userName ?? raw.author_details?.user_name ?? ''), avatar: pic(raw.profileImageUrl)},
+    }
+  }
+
+  // 所有列表都经过这里。拿不到分级的作品不显示；整批都没有分级，说明网站改了格式。
+  function sift(list) {
+    if (!Array.isArray(list)) throw fail('changed')
+    const works = list.filter(raw => raw?.id && !raw.isAdContainer)
+    if (works.length && works.every(raw => rating(raw) == null)) throw fail('changed')
+    return {
+      items: works.filter(raw => suitable(raw) && !raw.isMasked && raw.visible !== false).map(card),
+      hidden: works.filter(raw => Number(rating(raw)) > 0).length,
+    }
+  }
+
+  // ----- 列表 -----
+  // 只有“综合”才有这些榜单，插画和漫画各有四个。
+  const modes = {
+    all: ['daily', 'weekly', 'monthly', 'rookie', 'original', 'male', 'female', 'daily_ai'],
+    illust: ['daily', 'weekly', 'monthly', 'rookie'],
+    manga: ['daily', 'weekly', 'monthly', 'rookie'],
+  }
+
+  // 排行榜不带登录，回应与账号无关，因此缓存也不用区分账号。
+  async function ranking(type, mode, page) {
+    let body
+    try {
+      body = await get(`/touch/ajax/ranking/illust?mode=${mode}&type=${type}&page=${page}`)
+    } catch (error) {
+      if (page > 1 && ['missing', 'login', 'http'].includes(error.code)) return {items: [], hidden: 0, next: null}
+      throw error
+    }
+    if (!Array.isArray(body.ranking)) throw fail('changed')
+    if (!body.ranking.length) return {items: [], hidden: 0, next: null}
+    const ranks = new Map(body.ranking.map(row => [String(row.illustId), Number(row.rank)]))
+    const details = await get('/touch/ajax/illust/details/many?' + ids('illust_ids', ranks.keys()))
+    const found = sift(details.illust_details)
+    const items = found.items.map(item => ({...item, rank: ranks.get(item.id)})).sort((a, b) => a.rank - b.rank)
+    return {items, hidden: found.hidden, next: page + 1}
+  }
+
+  const ids = (name, list) => [...list].map(id => `${name}%5B%5D=${enc(id)}`).join('&')
+
+  // 类型要靠不同的路径区分：/artworks/ 会忽略 type 参数。
+  const searches = {
+    all: ['artworks', 'all', 'illustManga'], illust: ['illustrations', 'illust', 'illust'],
+    manga: ['manga', 'manga', 'manga'], ugoira: ['illustrations', 'ugoira', 'illust'],
+  }
+  async function search(word, type, page, user) {
+    const [path, kind, field] = searches[type]
+    const body = await get(`/ajax/search/${path}/${enc(word)}?word=${enc(word)}&order=date_d&mode=safe&p=${page}&s_mode=s_tag&type=${kind}`, {user})
+    const result = body[field]
+    const found = sift(result?.data)
+    return {...found, next: result.data.length && page < (Number(result.lastPage) || 1) ? page + 1 : null}
+  }
+
+  async function suggest(word) {
+    const body = await get('/touch/ajax/search/autocomplete?keyword=' + enc(word))
+    if (!Array.isArray(body.candidates)) throw fail('changed')
+    return body.candidates.filter(row => row.tag_name && !/r-?18/i.test(row.tag_name + (row.tag_translation || '')))
+      .map(row => ({name: String(row.tag_name), translation: String(row.tag_translation || '')}))
+  }
+
+  // 每次请求都是新的一批，没有页码。
+  async function discover(user, round) {
+    const body = await get('/ajax/discovery/artworks?mode=safe&limit=30', {user})
+    return {...sift(body.thumbnails?.illust), next: round + 1}
+  }
+
+  async function following(user, page) {
+    const body = await get(`/ajax/follow_latest/illust?p=${page}&mode=all`, {user})
+    const byId = new Map(body.thumbnails?.illust?.map(raw => [String(raw.id), raw]))
+    if (!Array.isArray(body.page?.ids)) throw fail('changed')
+    return {...sift(body.page.ids.map(id => byId.get(String(id)))), next: body.page.isLastPage ? null : page + 1}
+  }
+
+  async function bookmarks(user, offset) {
+    const body = await get(`/ajax/user/${user.id}/illusts/bookmarks?tag=&offset=${offset}&limit=48&rest=show`, {user})
+    const found = sift(body.works)
+    const next = offset + 48
+    return {...found, next: body.works.length && next < body.total ? next : null}
+  }
+
+  async function people(user, offset) {
+    const body = await get(`/ajax/user/${user.id}/following?offset=${offset}&limit=24&rest=show`, {user})
+    if (!Array.isArray(body.users)) throw fail('changed')
+    const next = offset + 24
+    return {
+      items: body.users.map(row => ({id: String(row.userId), name: String(row.userName),
+        avatar: pic(row.profileImageUrl), about: String(row.userComment || '')})),
+      hidden: 0, next: body.users.length && next < body.total ? next : null,
+    }
+  }
+
+  // ----- 作品页 -----
+  async function work(id, user) {
+    const raw = await get('/ajax/illust/' + enc(id), {user})
+    if (rating(raw) == null) throw fail('changed')
+    if (!suitable(raw)) throw fail('restricted')
+    if (!pic(raw.urls?.regular)) throw fail(user ? 'changed' : 'login')
+    const count = Number(raw.pageCount) || 1
+    let sheets = [{urls: raw.urls, width: raw.width, height: raw.height}]
+    if (count > 1) sheets = await get(`/ajax/illust/${enc(id)}/pages`, {user})
+    if (!Array.isArray(sheets) || !sheets.length) throw fail('changed')
+    const item = card({...raw, url: raw.urls.thumb || raw.urls.small})
+    return {
+      ...item, thumb: pic(raw.urls.small) || item.thumb,
+      sheets: sheets.map(page => ({small: pic(page.urls.small), large: pic(page.urls.regular),
+        w: Number(page.width) || 1, h: Number(page.height) || 1})),
+      about: String(raw.description || ''), time: raw.createDate,
+      tags: (raw.tags?.tags || []).filter(tag => tag.tag).map(tag => ({name: String(tag.tag),
+        translation: String(Object.values(tag.translation || {}).find(Boolean) || '')})),
+      views: raw.viewCount, likes: raw.likeCount, marks: raw.bookmarkCount,
+      commentsOff: Boolean(raw.commentOff), canMark: raw.isBookmarkable !== false,
+      marked: Boolean(raw.bookmarkData),
+    }
+  }
+
+  async function related(id, cursor, user) {
+    if (!cursor) {
+      const body = await get(`/ajax/illust/${enc(id)}/recommend/init?limit=18`, {user})
+      const rest = (body.nextIds || []).map(String)
+      return {...sift(body.illusts), next: rest.length ? rest : null}
+    }
+    const body = await get('/ajax/illust/recommend/illusts?' + ids('illust_ids', cursor.slice(0, 18)), {user})
+    const rest = cursor.slice(18)
+    return {...sift(body.illusts), next: rest.length ? rest : null}
+  }
+
+  const comment = raw => ({id: String(raw.id), user: {id: String(raw.userId), name: String(raw.userName || ''), avatar: pic(raw.img)},
+    text: String(raw.comment || ''), stamp: /^\d+$/.test(raw.stampId || '') ? String(raw.stampId) : '',
+    time: String(raw.commentDate || ''), replies: Boolean(raw.hasReplies),
+    to: String(raw.replyToUserName || '')})
+
+  async function comments(id, offset, limit, user) {
+    const body = await get(`/ajax/illusts/comments/roots?illust_id=${enc(id)}&offset=${offset}&limit=${limit}`, {user})
+    if (!Array.isArray(body.comments)) throw fail('changed')
+    return {items: body.comments.map(comment), hidden: 0, next: body.hasNext && body.comments.length ? offset + body.comments.length : null}
+  }
+
+  async function replies(id, page, user) {
+    const body = await get(`/ajax/illusts/comments/replies?comment_id=${enc(id)}&page=${page}`, {user})
+    if (!Array.isArray(body.comments)) throw fail('changed')
+    // 网站从新到旧给出，对话要从旧到新读。
+    return {items: body.comments.map(comment).reverse(), next: body.hasNext ? page + 1 : null}
+  }
+
+  // ----- 作者 -----
+  async function author(id, user) {
+    const profile = await get(`/ajax/user/${enc(id)}?full=1`, {user})
+    if (!profile.name) throw fail('changed')
+    const all = await get(`/ajax/user/${enc(id)}/profile/all`, {user})
+    const newest = map => Object.keys(map || {}).sort((a, b) => b - a)
+    return {id: String(id), name: String(profile.name), avatar: pic(profile.imageBig) || pic(profile.image),
+      about: String(profile.comment || ''), link: link(profile.webpage) || '', following: Number(profile.following) || 0,
+      illust: newest(all.illusts), manga: newest(all.manga)}
+  }
+
+  // 作者可能有几千个作品：编号一次拿全，内容按屏幕需要一批批取。
+  async function authorWorks(id, list, offset, user) {
+    const batch = list.slice(offset, offset + 30)
+    if (!batch.length) return {items: [], hidden: 0, next: null}
+    const body = await get(`/ajax/user/${enc(id)}/profile/illusts?${ids('ids', batch)}&work_category=illustManga&is_first_page=0`, {user})
+    return {...sift(batch.map(key => body.works?.[key]).filter(Boolean)), next: offset + 30 < list.length ? offset + 30 : null}
+  }
+
+  // ----- 登录与收藏 -----
+  const loginURL = 'https://accounts.pixiv.net/login?return_to=' + enc(base + '/') + '&lang=' + lang
+  const login = () => tide.login(loginURL, {until: base + '/'})
+
+  async function currentUser() {
+    const state = (await get('/touch/ajax/user/self/status', {user: {}})).user_status
+    if (typeof state?.is_logged_in !== 'boolean') throw fail('changed')
+    if (!state.is_logged_in) return null
+    if (!/^\d+$/.test(state.user_id)) throw fail('changed')
+    return {id: String(state.user_id), name: String(state.user_name || ''),
+      avatar: Object.values(state.profile_img || {}).map(pic).find(Boolean) || ''}
+  }
+
+  const markOf = async (id, user) => (await get('/ajax/illust/' + enc(id), {user})).bookmarkData?.id
+
+  // 官网的新接口要 x-csrf-token 请求头，潮汐不会发送，所以用仍然有效的旧接口，令牌放在表单里。
+  // 取消收藏要传“收藏编号”。传作品编号时网站同样回答成功，却什么也没做，因此取消后再确认一次。
+  async function setBookmark(id, wanted, user) {
+    const before = await markOf(id, user)
+    if (Boolean(before) === wanted) return
+    const html = await request('/artworks/' + enc(id), {user, accept: 'text/html'})
+    const token = /\\?"token\\?":\\?"([0-9a-f]{32})\\?"/.exec(html)?.[1]
+    if (!token) throw fail('changed')
+    const form = wanted ? {mode: 'add_bookmark_illust', restrict: '0', tag: '', id, tt: token}
+      : {mode: 'delete_bookmark_illust', id: before, tt: token}
+    let answer
+    try {
+      answer = JSON.parse(await request('/touch/ajax_api/ajax_api.php', {user, form}))
+    } catch (error) {
+      throw error.code ? error : fail('changed')
+    }
+    if (!answer?.isSucceed || (!wanted && await markOf(id, user))) throw fail('changed')
+  }
+
+  // ----- 文字 -----
+  function link(raw) {
+    if (!raw || !URL.canParse(raw, base)) return ''
+    let target = new URL(raw, base)
+    if (target.hostname === 'www.pixiv.net' && target.pathname === '/jump.php') {
+      const inner = target.searchParams.get('url') || decodeURIComponent(target.search.slice(1))
+      if (!URL.canParse(inner)) return ''
+      target = new URL(inner)
+    }
+    return ['http:', 'https:'].includes(target.protocol) && !target.username && !target.password ? target.href : ''
+  }
+  // 站内的作品和作者留在小程序里打开。
+  const inside = href => {
+    const m = /^https:\/\/(?:www\.)?pixiv\.net\/(?:en\/)?(artworks|users)\/(\d+)\/?$/.exec(href)
+    return m && {type: m[1] === 'users' ? 'author' : 'work', id: m[2]}
+  }
+
+  // 从离线解析树里只取文字、换行和链接，不复制网站的任何节点。
+  function content(html) {
+    const out = document.createDocumentFragment()
+    const walk = (from, to) => {
+      for (const node of from.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) to.append(node.textContent)
+        if (node.nodeType !== Node.ELEMENT_NODE || /^(script|style|template|iframe|object|svg|noscript)$/.test(node.localName)) continue
+        const href = node.localName === 'a' && link(node.getAttribute('href'))
+        if (node.localName === 'br') to.append(document.createElement('br'))
+        else if (href) {
+          const a = document.createElement('a')
+          a.href = href
+          a.dataset.href = href
+          a.textContent = node.textContent
+          to.append(a)
+        } else walk(node, to)
+      }
+    }
+    walk(new DOMParser().parseFromString(html, 'text/html').body, out)
+    return out
+  }
+
+  // 评论里的表情写成 (heart) 这样的文字。
+  const emoji = {normal: 101, surprise: 102, serious: 103, heaven: 104, happy: 105, excited: 106, sing: 107, cry: 108,
+    normal2: 201, shame2: 202, love2: 203, interesting2: 204, blush2: 205, fire2: 206, angry2: 207, shine2: 208, panic2: 209,
+    normal3: 301, satisfaction3: 302, surprise3: 303, smile3: 304, shock3: 305, gaze3: 306, wink3: 307, happy3: 308,
+    excited3: 309, love3: 310, normal4: 401, surprise4: 402, serious4: 403, love4: 404, shine4: 405, sweat4: 406,
+    shame4: 407, sleep4: 408, heart: 501, teardrop: 502, star: 503}
+  function speech(text) {
+    const out = document.createDocumentFragment()
+    for (const part of text.split(/(\([a-z]+\d?\))/)) {
+      const name = part.slice(1, -1)
+      if (!part.startsWith('(') || !Object.hasOwn(emoji, name)) {
+        out.append(part)
+        continue
+      }
+      const img = new Image()
+      img.className = 'emoji'
+      img.alt = part
+      img.loading = 'lazy'
+      img.addEventListener('error', () => img.replaceWith(part))
+      img.src = image(`https://s.pximg.net/common/images/emoji/${emoji[name]}.png`)
+      out.append(img)
+    }
+    return out
+  }
+  const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
+
+  return {lang, modes, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, related,
+    comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
+    home: base + '/', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
+})()

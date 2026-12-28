@@ -41,6 +41,18 @@
       },
       "url": "community.archive.oldcartoons-1.1.0.tideapp",
       "sha256": "c01eb8a191b2a0b026390117eab44d81943568af6dd522d93412c2ab75155dfd"
+    },
+    {
+      "id": "community.pixiv.reader",
+      "version": "1.0.0",
+      "name": "pixiv",
+      "names": {
+        "zh-Hans": "pixiv",
+        "en": "pixiv",
+        "ja": "pixiv"
+      },
+      "url": "community.pixiv.reader-1.0.0.tideapp",
+      "sha256": "ca1db9feb036728178b025dfb1b87c76c2369ca36a6934225988643b8406dcf3"
     }
   ]
 }
