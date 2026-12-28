@@ -5,6 +5,8 @@ document.documentElement.lang = tide.locale
 document.title = tide.t('name')
 const tabs = {latest: tide.t('latest'), top: tide.t('top'), categories: tide.t('categories'), saved: tide.t('saved'), account:tide.t('account')}
 const publicCategories = [4,98,14,42,27,32,34,92,36,11,110,2].map(id => [id, tide.t('cat.' + id)])
+// 译文只有英文，其他语言的界面会退回中文。中文界面以网站的分类名为准，英文界面优先用译名。
+const translated = new Map(/^en\b/i.test(tide.locale) ? publicCategories : [])
 let categoryNames = new Map(publicCategories)
 const icons = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
@@ -79,8 +81,8 @@ function skeleton() {
 function failure(err, href, retry='retry') {
   const messages = {verification:tide.t('error.verification'), network:tide.t('error.network'),
     timeout:tide.t('error.timeout'), forbidden:tide.t('error.forbidden'), limit:tide.t('error.limit'),
-    accountChanged:tide.t('accountChanged')}
-  const reason = err.code ? messages[err.code] || tide.t('error.network') : err.message
+    denied:tide.t('error.denied'), too_large:tide.t('error.large'), accountChanged:tide.t('accountChanged')}
+  const reason = err.code ? messages[err.code] || tide.t('error.other') : err.message
   if (retry === 'check' || err.code === 'verification' || err.code === 'forbidden') {
     const needsCheck = err.code === 'verification' || err.code === 'forbidden'
     return `<div class="error auth" role="alert">
@@ -351,8 +353,8 @@ function drawList(v, result, previous) {
 }
 
 function drawCategories(v, categories) {
-  v.categories = categories
-  v.box.innerHTML = categories.map(c => {
+  v.categories = categories.map(c => ({...c,name:translated.get(c.id) || c.name}))
+  v.box.innerHTML = v.categories.map(c => {
     categoryNames.set(c.id,c.name)
     return `<button class="category" data-cat="${c.id}"><i class="mark c${c.id}"></i>
       <span><strong>${esc(c.name)}</strong><small>${esc(c.description || '')}</small></span>${icon('next')}</button>`

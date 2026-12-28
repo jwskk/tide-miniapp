@@ -207,6 +207,24 @@ const Site = (() => {
     return target.href
   }
 
+  // 仅自动请求社区图片，不向第三方图床暴露读者。
+  const community = src => src.startsWith('https:') && /(^|[.])(linux[.]do|ldstatic[.]com)$/.test(new URL(src).hostname)
+
+  // 自定义表情没有对应的 Unicode，只能显示图片。不能加载时退回文字代码。
+  function emoji(node) {
+    const label = node.getAttribute('alt') || node.getAttribute('title') || ''
+    const src = link(node.getAttribute('src'))
+    if (!src || !community(src)) return label
+    const image = new Image()
+    image.className = 'emoji'
+    image.loading = 'lazy'
+    image.referrerPolicy = 'no-referrer'
+    image.alt = label
+    image.addEventListener('error', () => image.replaceWith(label))
+    image.src = src
+    return image
+  }
+
   // 只从离线解析树中取文本和明确允许的结构，不复制网站节点、样式或事件属性。
   const allowed = new Set('p br strong b i em s del ul ol li blockquote pre code h1 h2 h3 h4 hr table thead tbody tr th td details summary'.split(' '))
   function content(html) {
@@ -224,7 +242,7 @@ const Site = (() => {
           || node.matches('.meta, .quote-controls, .avatar, .lightbox-wrapper .informations')) continue
         if (tag === 'img') {
           if (node.classList.contains('emoji')) {
-            parent.append(node.getAttribute('alt') || node.getAttribute('title') || '')
+            parent.append(emoji(node))
             continue
           }
           const src = link(node.getAttribute('src'))
@@ -233,9 +251,8 @@ const Site = (() => {
           photo.className = 'photo'
           photo.dataset.href = src
           photo.textContent = tide.t('viewImage')
-          const host = new URL(src).hostname
-          // 仅自动请求社区图片，第三方托管的图片由读者点按后打开。
-          if (src.startsWith('https:') && /(^|[.])(linux[.]do|ldstatic[.]com)$/.test(host)) {
+          // 第三方托管的图片由读者点按后打开。
+          if (community(src)) {
             const image = new Image()
             image.loading = 'lazy'
             image.referrerPolicy = 'no-referrer'

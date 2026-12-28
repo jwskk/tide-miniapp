@@ -2,7 +2,7 @@
   "format": 1,
   "id": "community.linuxdo.reader",
   "name": "$name",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "$about",
   "icon": "icon.png",
   "entry": "index.html",

@@ -22,14 +22,14 @@
     },
     {
       "id": "community.linuxdo.reader",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "name": "LINUX DO",
       "names": {
         "zh-Hans": "LINUX DO",
         "en": "LINUX DO"
       },
-      "url": "community.linuxdo.reader-1.2.2.tideapp",
-      "sha256": "45c47f825625527e63782b479a32f11d7c6cec0315744692eff5084e58e0e133"
+      "url": "community.linuxdo.reader-1.2.3.tideapp",
+      "sha256": "27e526139b02fc779fd63868b9845aa641522918fa3f5316f349cf66c45b4957"
     },
     {
       "id": "community.archive.oldcartoons",
