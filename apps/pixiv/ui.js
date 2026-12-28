@@ -48,9 +48,9 @@ function reason(error) {
     case 'network': return tide.t('error.network')
     case 'timeout': return tide.t('error.timeout')
     case 'missing': return tide.t('error.missing')
-    case 'restricted': return tide.t('error.restricted')
+    case 'limited': return error.rating === 2 ? tide.t('error.limited.g') : error.rating ? tide.t('error.limited') : tide.t('error.limited.other')
     case 'changed': return tide.t('error.changed')
-    case 'login': return tide.t('error.login')
+    case 'login': return error.rating ? tide.t('error.login.r18') : tide.t('error.login')
     case 'session': return tide.t('error.refused')
     case 'http': return tide.t('error.http', {code: error.status})
     default: return tide.t('error.other')
@@ -58,10 +58,11 @@ function reason(error) {
 }
 function errorHTML(error, href = Site.home) {
   const title = {verification: tide.t('title.verification'), rate: tide.t('title.rate'),
-    login: tide.t('title.login'), restricted: tide.t('title.restricted')}[error?.code] || tide.t('title.error')
+    login: tide.t('title.login'), limited: tide.t('title.limited')}[error?.code] || tide.t('title.error')
   const first = error?.code === 'login' ? button('login', tide.t('login'), 'primary')
-    : error?.code === 'restricted' ? '' : button('retry', tide.t('retry'), 'primary')
-  const outside = error?.code === 'restricted' ? '' : `<button class="btn" data-href="${esc(href)}">${esc(tide.t('openSite'))}</button>`
+    : error?.code === 'limited' ? `<button class="btn primary" data-href="${esc(Site.settingsURL)}">${esc(tide.t('openSettings'))}</button>${button('retry', tide.t('retry'))}`
+    : button('retry', tide.t('retry'), 'primary')
+  const outside = error?.code === 'limited' ? '' : `<button class="btn" data-href="${esc(href)}">${esc(tide.t('openSite'))}</button>`
   return `<div class="state" role="alert" data-error="${esc(error?.code || 'other')}"><strong>${esc(title)}</strong>
     <p>${esc(reason(error))}</p><div class="acts">${first}${outside}</div></div>`
 }
@@ -304,13 +305,12 @@ const ghosts = kind => kind === 'rows'
     .map(col => `<div class="col">${col.map(r => `<div class="ghost" style="aspect-ratio:${r}"></div>`).join('')}</div>`).join('')}</div>`
 
 // ----- 分批加载的列表 -----
-// 先画缓存，再静默刷新；滚到底部附近才取下一批。整批都被过滤时自动往后找，最多连续五批。
+// 先画缓存，再静默刷新；滚到底部附近才取下一批。
 class Feed {
   constructor(page, host, options) {
     Object.assign(this, {page, start: 1, fresh: 60_000, kind: 'wall', ...options})
-    this.el = make('<section class="feed"><div class="note" hidden></div><div class="stale"></div><div class="body"></div><div class="tail"></div></section>')
+    this.el = make('<section class="feed"><div class="stale"></div><div class="body"></div><div class="tail"></div></section>')
     this.el.feed = this
-    this.note = $('.note', this.el)
     this.body = $('.body', this.el)
     this.tail = $('.tail', this.el)
     host.replaceChildren(this.el)
@@ -324,26 +324,12 @@ class Feed {
     this.page.forget(this.body)
     this.seen = new Set()
     this.count = 0
-    this.hidden = 0
     this.dry = 0
     this.paged = false
     this.next = null
     this.wall = null
     this.body.replaceChildren()
     this.tail.replaceChildren()
-    this.note.hidden = true
-  }
-  async gather(cursor, run) {
-    let hidden = 0
-    for (let turn = 1; ; turn++) {
-      const batch = await this.load(cursor)
-      if (run !== this.run) throw Object.assign(new Error('cancelled'), {code: 'cancelled'})
-      hidden += batch.hidden
-      const paused = !batch.items.length && batch.next != null
-      if (!paused || turn >= 5) return {...batch, hidden, paused}
-      cursor = batch.next
-      await Site.sleep(350)
-    }
   }
   async open({force = false} = {}) {
     const run = this.run = Symbol()
@@ -354,7 +340,7 @@ class Feed {
     $('.stale', this.el).replaceChildren()
     if (!this.count) this.body.innerHTML = ghosts(this.kind)
     try {
-      await tide.cache.show(this.key, () => this.gather(this.start, run), (batch, info) => {
+      await tide.cache.show(this.key, () => this.load(this.start), (batch, info) => {
         if (!mine()) return
         if (info.error) return this.outdated(info.error)
         // 已经往下看了就不替换，免得正在看的内容忽然消失。
@@ -384,7 +370,7 @@ class Feed {
     this.busy = true
     this.tail.innerHTML = `<div class="spin" role="status" aria-label="${esc(tide.t('loading'))}"></div>`
     try {
-      const batch = await this.gather(this.next, run)
+      const batch = await this.load(this.next)
       if (run !== this.run || !this.el.isConnected) return
       this.paged = true
       this.draw(batch)
@@ -402,20 +388,16 @@ class Feed {
   draw(batch) {
     const items = batch.items.filter(item => !this.seen.has(item.id) && this.seen.add(item.id))
     this.count += items.length
-    // 推荐没有尽头：连续两批都没有新作品就停下。
-    this.dry = items.length || batch.paused ? 0 : this.dry + 1
+    // 推荐没有尽头：连续两批都是看过的就停下。
+    this.dry = items.length || !batch.items.length ? 0 : this.dry + 1
     this.next = this.dry >= 2 ? null : batch.next
-    this.tell(batch.hidden)
     if (items.length) {
       if (this.kind === 'wall') {
         this.wall ||= new Wall(this.body, (item, ratio) => workCard(this.page, item, ratio))
         this.wall.add(items)
       } else this.body.append(...items.map(this.row))
     }
-    this.halted = Boolean(batch.paused)
-    if (batch.paused) {
-      this.tail.innerHTML = `<div class="tail-error"><p>${esc(tide.t('filter.paused'))}</p>${button('more', tide.t('filter.continue'))}</div>`
-    } else if (this.next != null) this.tail.innerHTML = '<div class="spin"></div>'
+    if (this.next != null) this.tail.innerHTML = '<div class="spin"></div>'
     else if (this.count) this.tail.innerHTML = this.ending?.() ?? `<p class="end">${esc(tide.t('end'))}</p>`
     else this.tail.innerHTML = this.empty?.() ?? `<div class="state"><strong>${esc(tide.t('empty'))}</strong></div>`
   }
@@ -431,16 +413,6 @@ class Feed {
     this.seen.delete(id)
     this.count--
     if (this.next != null) this.next--
-  }
-  // 说明出现在列表上方，已经往下滚动时补回它的高度，画面不动。
-  tell(more) {
-    if (!more) return
-    const box = this.page.box
-    const before = this.el.offsetHeight
-    this.hidden += more
-    this.note.textContent = this.hidden === 1 ? tide.t('hidden.one') : tide.t('hidden', {n: this.hidden})
-    this.note.hidden = false
-    if (box.scrollTop > 0) box.scrollTop += this.el.offsetHeight - before
   }
   look() {
     this.sentinel.disconnect()

@@ -20,8 +20,8 @@ const Store = {
     }
   },
   visit(item) {
-    const {id, title, kind, w, h, pages, ai, thumb, square, user} = item
-    const row = {id, title, kind, w, h, pages, ai, thumb, square, user, seen: Date.now()}
+    const {id, title, kind, w, h, pages, ai, rating, thumb, square, user} = item
+    const row = {id, title, kind, w, h, pages, ai, rating, thumb, square, user, seen: Date.now()}
     this.set('history', [row, ...this.get('history').filter(old => old.id !== id)].slice(0, 300))
   },
   searched(word) {
@@ -33,9 +33,10 @@ const Store = {
 }
 
 // ----- 登录状态 -----
-// 只相信网站的回答。上次的状态只用来提前读取首页，确认之前什么也不显示。缓存键带账号编号和语言，换账号后看不到前一个人的内容。
+// 只相信网站的回答。上次的状态只用来提前读取首页，确认之前什么也不显示。缓存键带账号编号、浏览设置和语言，换账号或改设置后看不到之前的内容。
 const Session = {user: null, state: 'checking', expired: false, error: null, turn: 0}
-const key = name => `${Session.user ? 'u' + Session.user.id : 'guest'}:${Site.lang}:${name}`
+// 开头的 2 是缓存的版本：1.1.0 及以前存的列表去掉了 R-18，不能再用。
+const key = name => `2:${Session.user ? `u${Session.user.id}.${Session.user.level}` : 'guest'}:${Site.lang}:${name}`
 
 let settled
 Session.ready = new Promise(done => { settled = done })
@@ -57,11 +58,14 @@ async function checkSession(why) {
   Session.expired = Boolean(before && !user && !error) || Session.expired && !user
   if (!error) localStorage.setItem('last', user?.id || 'guest')
   settled()
-  if (before?.id === user?.id && why !== 'start' && !error) return drawMe()
-  if (before) clearStack()
+  const same = before?.id === user?.id && !error
+  if (same && before?.level === user?.level && why !== 'start') return drawMe()
+  if (before && !same) clearStack()
   Marks.reset()
   resetTabs(before && before.id !== user?.id ? ['follow', 'marks', 'search', 'me'] : ['follow', 'marks', 'me'])
   tabs.get('home')?.onsession()
+  // 同一个人在网站上改了浏览设置：正看着的页按新设置重来。
+  if (before && same) stack.at(-1)?.onlogin?.()
 }
 
 // 回应说明登录可能变了：再问一次网站。真的变了就由上面的流程重画，返回 true。
@@ -106,15 +110,21 @@ function member(host, text, show, kind = 'wall') {
 const kinds = item => item.kind === 2 ? `<i class="badge">${icon('play')}</i>`
   : item.pages > 1 ? `<i class="badge">${icon('pages')}${item.pages}</i>` : ''
 
+const ratings = ['', 'R-18', 'R-18G']
+const rated = item => ratings[item.rating] || ''
+
 function workCard(page, item, ratio) {
   const title = item.title || tide.t('untitled')
-  const el = make(`<div class="card" role="link" tabindex="0" data-work="${esc(item.id)}" aria-label="${esc(tide.t('by', {title, name: item.user.name}))}">
-    <div class="frame" style="aspect-ratio:${ratio}">${kinds(item)}${item.rank ? `<i class="rank r${item.rank}">${item.rank}</i>` : ''}${item.ai ? `<i class="ai">AI</i>` : ''}</div>
+  const el = make(`<div class="card" role="link" tabindex="0" data-work="${esc(item.id)}" aria-label="${esc(tide.t('by', {title, name: item.user.name}))}${rated(item) && ' ' + rated(item)}">
+    <div class="frame" style="aspect-ratio:${ratio}">${kinds(item)}${item.rank ? `<i class="rank r${item.rank}">${item.rank}</i>` : ''}<span class="flags">${rated(item) && `<i>${rated(item)}</i>`}${item.ai ? '<i>AI</i>' : ''}</span></div>
     <b>${esc(title)}</b><small>${esc(item.user.name)}</small></div>`)
   el.item = item
-  const pic = Pics.make([item.thumb, item.square])
-  $('.frame', el).prepend(pic)
-  page.watch(pic)
+  if (item.veiled) $('.frame', el).insertAdjacentHTML('afterbegin', `<span class="pic veiled">${esc(tide.t('veiled'))}</span>`)
+  else {
+    const pic = Pics.make([item.thumb, item.square])
+    $('.frame', el).prepend(pic)
+    page.watch(pic)
+  }
   return el
 }
 
@@ -134,7 +144,8 @@ const choose = (box, name, value) => box.querySelectorAll(`[data-${name}]`).forE
 const typeNames = {foryou: tide.t('type.foryou'), all: tide.t('type.all'), illust: tide.t('type.illust'), manga: tide.t('type.manga'), ugoira: tide.t('type.ugoira')}
 const modeNames = {daily: tide.t('mode.daily'), weekly: tide.t('mode.weekly'), monthly: tide.t('mode.monthly'),
   rookie: tide.t('mode.rookie'), original: tide.t('mode.original'), male: tide.t('mode.male'), female: tide.t('mode.female'),
-  daily_ai: tide.t('mode.daily_ai')}
+  daily_ai: tide.t('mode.daily_ai'), daily_r18: tide.t('mode.daily_r18'), weekly_r18: tide.t('mode.weekly_r18'), male_r18: tide.t('mode.male_r18'),
+  female_r18: tide.t('mode.female_r18'), daily_r18_ai: tide.t('mode.daily_r18_ai'), r18g: tide.t('mode.r18g')}
 
 const Tabs = {
   home: {
@@ -153,6 +164,12 @@ const Tabs = {
         early = null
         return ready || load()
       }
+      const drawModes = () => {
+        const list = Site.modes(type, Session.user)
+        if (!list.includes(mode)) mode = 'daily'
+        bar.innerHTML = chips('mode', list.map(name => [name, modeNames[name]]), mode)
+        $('[aria-selected=true]', bar).scrollIntoView({block: 'nearest', inline: 'center'})
+      }
       const show = next => {
         type = next
         choose(page.el, 'type', type)
@@ -168,12 +185,11 @@ const Tabs = {
             load: round => round ? Site.discover(user, round) : first(user.id, () => Site.discover(user, 0))})
         })
         else {
-          if (!Site.modes[type].includes(mode)) mode = 'daily'
-          bar.innerHTML = chips('mode', Site.modes[type].map(name => [name, modeNames[name]]), mode)
-          $('[aria-selected=true]', bar).scrollIntoView({block: 'nearest', inline: 'center'})
-          const [kind, list] = [type, mode]
-          feed = workFeed(page, page.box, {key: `rank:${Site.lang}:${kind}:${list}`, fresh: 600_000, href: Site.home + 'ranking.php',
-            load: n => n === 1 && kind === 'all' && list === 'daily' ? first('guest', () => Site.ranking(kind, list, 1)) : Site.ranking(kind, list, n)})
+          drawModes()
+          const [kind, list, user] = [type, mode, Session.user]
+          const name = `rank:${kind}:${list}`
+          feed = workFeed(page, page.box, {key: Site.adult(list) ? key(name) : `2:${Site.lang}:${name}`, fresh: 600_000, href: Site.home + 'ranking.php',
+            load: n => n === 1 && kind === 'all' && list === 'daily' ? first('guest', () => Site.ranking(kind, list, 1)) : Site.ranking(kind, list, n, user)})
         }
       }
       page.el.addEventListener('click', event => {
@@ -186,7 +202,10 @@ const Tabs = {
       // 没有手动选过时：登录了看推荐，游客看榜单。选过就留在原处，只有推荐的内容随账号重来。
       page.onsession = () => {
         const next = picked || (Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
-        if (next !== type || next === 'foryou') show(next)
+        // R-18 榜单随账号出现和消失；正看着的榜单还在，就只换按钮。
+        const kept = next !== 'foryou' && Site.modes(next || 'all', Session.user).includes(mode) && !Site.adult(mode)
+        if (next !== type || !kept) show(next)
+        else if (next) drawModes()
       }
       show(Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
       return page
@@ -377,7 +396,7 @@ function openWork(id, seed) {
     if (count) count.textContent = amount(work.marks)
   }
 
-  if (seed) picture(seed)
+  if (seed?.thumb) picture(seed)
   else pictures.innerHTML = '<div class="ghost" style="aspect-ratio:1"></div>'
   info.innerHTML = '<div class="ghosts lines"><i></i><i></i><i></i></div>'
 
@@ -410,7 +429,7 @@ function openWork(id, seed) {
       <h2 class="title">${esc(item.title || tide.t('untitled'))}</h2>
       <button class="author" data-author="${esc(item.user.id)}"><b>${esc(item.user.name)}</b>${icon('next')}</button>
       <p class="meta"><time>${esc(new Date(item.time).toLocaleString(tide.locale, {dateStyle: 'medium', timeStyle: 'short'}))}</time>
-        ${item.ai ? `<span class="mark-ai">${esc(tide.t('ai'))}</span>` : ''}</p>
+        ${rated(item) && `<span class="flag">${rated(item)}</span>`}${item.ai ? `<span class="flag">${esc(tide.t('ai'))}</span>` : ''}</p>
       <p class="meta counts"><span aria-label="${esc(tide.t('views', {n: item.views}))}">${icon('view')}${amount(item.views)}</span>
         <span aria-label="${esc(tide.t('likes', {n: item.likes}))}">${icon('like')}${amount(item.likes)}</span>
         <span aria-label="${esc(tide.t('marks', {n: item.marks}))}">${icon('heart')}<b data-count="marks">${amount(item.marks)}</b></span></p>
@@ -452,14 +471,14 @@ function openWork(id, seed) {
       await tide.cache.show(key('work:' + id), () => Site.work(id, Session.user), async (item, state) => {
         if (!page.el.isConnected) return
         if (!state.error) return draw(item)
-        // 作品已删除或改了分级时，不能继续显示缓存。
-        if (['missing', 'restricted', 'login'].includes(state.error.code)) return gone(state.error)
+        // 作品已删除或账号不再能看时，不能继续显示缓存。
+        if (['missing', 'limited', 'login'].includes(state.error.code)) return gone(state.error)
         if (await sessionDoubt(state.error)) return
         stale.innerHTML = `<div class="strip"><span>${esc(tide.t('stale'))} ${esc(reason(state.error))}</span>${button('retry', tide.t('retry'))}</div>`
       })
     } catch (error) {
       if (await sessionDoubt(error) || !page.el.isConnected) return
-      if (['missing', 'restricted', 'login'].includes(error.code)) return gone(error)
+      if (['missing', 'limited', 'login'].includes(error.code)) return gone(error)
       info.innerHTML = errorHTML(error, Site.workURL(id))
     }
   }
@@ -473,7 +492,6 @@ function openWork(id, seed) {
     pictures.replaceChildren()
     info.innerHTML = errorHTML(error, Site.workURL(id))
     tide.cache.delete(key('work:' + id)).catch(() => {})
-    if (error.code === 'restricted') Store.drop('history', row => row.id === String(id))
   }
 
   const mark = async () => {
@@ -506,7 +524,13 @@ function openWork(id, seed) {
     }
   }
 
-  page.act = {retry: load, mark, talk: () => talk(work), comments: () => openComments(id)}
+  // 改完网站设置回来再试：先重新读取账号的设置，变了就由它带着这一页重来。
+  const retry = async () => {
+    const level = Session.user?.level
+    if (!work && Session.user) await checkSession('resume')
+    if (level === Session.user?.level) load()
+  }
+  page.act = {retry, mark, talk: () => talk(work), comments: () => openComments(id)}
   page.onlogin = load
   push(page)
   load()
@@ -684,7 +708,7 @@ const Marks = {
       else if (!on && feed.seen.has(id)) feed.remove(id)
       else if (on && !feed.seen.has(id) && feed.page.box.scrollTop < 8) feed.lead(item)
     }
-    if (!feed.count && feed.next == null) feed.draw({items: [], hidden: 0, next: null})
+    if (!feed.count && feed.next == null) feed.draw({items: [], next: null})
     feed.look()
   },
 }
@@ -726,7 +750,7 @@ function openHistory() {
     for (const item of rows) {
       if (day(item.seen) !== last) page.box.insertAdjacentHTML('beforeend', `<h3>${esc(last = day(item.seen))}</h3>`)
       const title = item.title || tide.t('untitled')
-      const el = make(`<div class="row past"><div class="main" role="link" tabindex="0" data-work="${esc(item.id)}"><span>${esc(title)}<small>${esc(item.user.name)}</small></span></div>
+      const el = make(`<div class="row past"><div class="main" role="link" tabindex="0" data-work="${esc(item.id)}"><span>${esc(title)}<small>${rated(item) && `<b class="flag">${rated(item)}</b> `}${esc(item.user.name)}</small></span></div>
         <button class="round" data-drop="${esc(item.id)}" aria-label="${esc(tide.t('remove.item', {name: title}))}">${icon('close')}</button></div>`)
       const link = $('.main', el)
       link.item = item

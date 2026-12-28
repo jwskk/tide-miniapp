@@ -83,59 +83,59 @@ const Site = (() => {
     return m ? 'https://i.pximg.net/c/540x540_10_webp/img-master/img/' + m[1] + '_master1200.jpg' : url
   }
 
-  // ----- 作品：只有明确标为全年龄的才能进入界面 -----
-  const rating = raw => raw.xRestrict ?? raw.x_restrict
-  const suitable = raw => rating(raw) === 0 || rating(raw) === '0'
+  // ----- 作品 -----
+  // pixiv 给什么就显示什么。0 全年龄，1 R-18，2 R-18G；拿不到分级的当作 0。
+  const rating = raw => Number(raw.xRestrict ?? raw.x_restrict) || 0
+  // 账号设置不允许时，网站用这样的图代替作品。
+  const veil = url => /\/common\/images\/limit_(r18g?|sanity_level)/.test(url || '')
 
   function card(raw) {
-    const thumb = pic(raw.url)
+    const veiled = veil(raw.url)
+    const thumb = veiled ? '' : pic(raw.url)
     return {
       id: String(raw.id), title: String(raw.title || ''),
       kind: Number(raw.illustType ?? raw.type) || 0,
       w: Number(raw.width) || 1, h: Number(raw.height) || 1,
       pages: Number(raw.pageCount ?? raw.page_count) || 1,
       ai: Number(raw.aiType ?? raw.ai_type) === 2,
-      thumb: preview(thumb), square: thumb,
+      rating: rating(raw), veiled, thumb: preview(thumb), square: thumb,
       user: {id: String(raw.userId ?? raw.user_id ?? ''),
         name: String(raw.userName ?? raw.author_details?.user_name ?? ''), avatar: pic(raw.profileImageUrl)},
     }
   }
 
-  // 所有列表都经过这里。拿不到分级的作品不显示；整批都没有分级，说明网站改了格式。
+  // 所有列表都经过这里，只去掉广告和已删除、非公开的空条目。
   function sift(list) {
     if (!Array.isArray(list)) throw fail('changed')
-    const works = list.filter(raw => raw?.id && !raw.isAdContainer)
-    if (works.length && works.every(raw => rating(raw) == null)) throw fail('changed')
-    return {
-      items: works.filter(raw => suitable(raw) && !raw.isMasked && raw.visible !== false).map(card),
-      hidden: works.filter(raw => Number(rating(raw)) > 0).length,
-    }
+    return list.filter(raw => raw?.id && !raw.isAdContainer && raw.visible !== false && (!raw.isMasked || veil(raw.url))).map(card)
   }
 
   // ----- 列表 -----
-  // 只有“综合”才有这些榜单，插画和漫画各有四个。
-  const modes = {
-    all: ['daily', 'weekly', 'monthly', 'rookie', 'original', 'male', 'female', 'daily_ai'],
-    illust: ['daily', 'weekly', 'monthly', 'rookie'],
-    manga: ['daily', 'weekly', 'monthly', 'rookie'],
-  }
+  // 原创、男女和 AI 榜只有“综合”才有。R-18 榜单只给设置里允许的账号，R-18G 要更高一级。
+  const modes = (type, user) => [
+    ...['daily', 'weekly', 'monthly', 'rookie'], ...(type === 'all' ? ['original', 'male', 'female', 'daily_ai'] : []),
+    ...(user?.level >= 1 ? ['daily_r18', 'weekly_r18', ...(type === 'all' ? ['male_r18', 'female_r18', 'daily_r18_ai'] : [])] : []),
+    ...(user?.level >= 2 ? ['r18g'] : []),
+  ]
+  const adult = mode => mode.includes('r18')
 
-  // 排行榜不带登录，回应与账号无关，因此缓存也不用区分账号。
-  async function ranking(type, mode, page) {
+  // 普通榜单不带登录，回应与账号无关，因此缓存也不用区分账号。R-18 榜单的内容只给登录的账号。
+  async function ranking(type, mode, page, account) {
+    const user = adult(mode) ? account : null
     let body
     try {
-      body = await get(`/touch/ajax/ranking/illust?mode=${mode}&type=${type}&page=${page}`)
+      body = await get(`/touch/ajax/ranking/illust?mode=${mode}&type=${type}&page=${page}`, {user})
     } catch (error) {
-      if (page > 1 && ['missing', 'login', 'http'].includes(error.code)) return {items: [], hidden: 0, next: null}
+      if (page > 1 && ['missing', 'login', 'http'].includes(error.code)) return {items: [], next: null}
       throw error
     }
     if (!Array.isArray(body.ranking)) throw fail('changed')
-    if (!body.ranking.length) return {items: [], hidden: 0, next: null}
+    if (!body.ranking.length) return {items: [], next: null}
     const ranks = new Map(body.ranking.map(row => [String(row.illustId), Number(row.rank)]))
-    const details = await get('/touch/ajax/illust/details/many?' + ids('illust_ids', ranks.keys()))
-    const found = sift(details.illust_details)
-    const items = found.items.map(item => ({...item, rank: ranks.get(item.id)})).sort((a, b) => a.rank - b.rank)
-    return {items, hidden: found.hidden, next: page + 1}
+    const details = await get('/touch/ajax/illust/details/many?' + ids('illust_ids', ranks.keys()), {user})
+    if (user && page === 1 && !details.illust_details?.length) throw fail('limited', {rating: mode === 'r18g' ? 2 : 1})
+    const items = sift(details.illust_details).map(item => ({...item, rank: ranks.get(item.id)})).sort((a, b) => a.rank - b.rank)
+    return {items, next: details.illust_details.length ? page + 1 : null}
   }
 
   const ids = (name, list) => [...list].map(id => `${name}%5B%5D=${enc(id)}`).join('&')
@@ -147,37 +147,37 @@ const Site = (() => {
   }
   async function search(word, type, page, user) {
     const [path, kind, field] = searches[type]
-    const body = await get(`/ajax/search/${path}/${enc(word)}?word=${enc(word)}&order=date_d&mode=safe&p=${page}&s_mode=s_tag&type=${kind}`, {user})
+    const body = await get(`/ajax/search/${path}/${enc(word)}?word=${enc(word)}&order=date_d&mode=all&p=${page}&s_mode=s_tag&type=${kind}`, {user})
     const result = body[field]
-    const found = sift(result?.data)
-    return {...found, next: result.data.length && page < (Number(result.lastPage) || 1) ? page + 1 : null}
+    return {items: sift(result?.data), next: result.data.length && page < (Number(result.lastPage) || 1) ? page + 1 : null}
   }
 
   async function suggest(word) {
     const body = await get('/touch/ajax/search/autocomplete?keyword=' + enc(word))
     if (!Array.isArray(body.candidates)) throw fail('changed')
-    return body.candidates.filter(row => row.tag_name && !/r-?18/i.test(row.tag_name + (row.tag_translation || '')))
+    return body.candidates.filter(row => row.tag_name)
       .map(row => ({name: String(row.tag_name), translation: String(row.tag_translation || '')}))
   }
 
   // 每次请求都是新的一批，没有页码。
   async function discover(user, round) {
-    const body = await get('/ajax/discovery/artworks?mode=safe&limit=30', {user})
-    return {...sift(body.thumbnails?.illust), next: round + 1}
+    const body = await get('/ajax/discovery/artworks?mode=all&limit=30', {user})
+    const items = sift(body.thumbnails?.illust)
+    return {items, next: items.length ? round + 1 : null}
   }
 
   async function following(user, page) {
     const body = await get(`/ajax/follow_latest/illust?p=${page}&mode=all`, {user})
     const byId = new Map(body.thumbnails?.illust?.map(raw => [String(raw.id), raw]))
     if (!Array.isArray(body.page?.ids)) throw fail('changed')
-    return {...sift(body.page.ids.map(id => byId.get(String(id)))), next: body.page.isLastPage ? null : page + 1}
+    return {items: sift(body.page.ids.map(id => byId.get(String(id)))), next: body.page.isLastPage || !body.page.ids.length ? null : page + 1}
   }
 
   async function bookmarks(user, offset) {
     const body = await get(`/ajax/user/${user.id}/illusts/bookmarks?tag=&offset=${offset}&limit=48&rest=show`, {user})
-    const found = sift(body.works)
+    const items = sift(body.works)
     const next = offset + 48
-    return {...found, next: body.works.length && next < body.total ? next : null}
+    return {items, next: body.works.length && next < body.total ? next : null}
   }
 
   async function people(user, offset) {
@@ -187,16 +187,17 @@ const Site = (() => {
     return {
       items: body.users.map(row => ({id: String(row.userId), name: String(row.userName),
         avatar: pic(row.profileImageUrl), about: String(row.userComment || '')})),
-      hidden: 0, next: body.users.length && next < body.total ? next : null,
+      next: body.users.length && next < body.total ? next : null,
     }
   }
 
   // ----- 作品页 -----
   async function work(id, user) {
     const raw = await get('/ajax/illust/' + enc(id), {user})
-    if (rating(raw) == null) throw fail('changed')
-    if (!suitable(raw)) throw fail('restricted')
-    if (!pic(raw.urls?.regular)) throw fail(user ? 'changed' : 'login')
+    // 游客看 R-18 时网站给空地址。账号没开 R-18G 时网站仍会给出地址，只是自己不显示，这里同样不显示。
+    const picture = raw.urls?.regular
+    if (user && (rating(raw) > user.level || veil(picture))) throw fail('limited', {rating: rating(raw)})
+    if (!pic(picture) || veil(picture)) throw fail(user ? 'changed' : 'login', {rating: rating(raw)})
     const count = Number(raw.pageCount) || 1
     let sheets = [{urls: raw.urls, width: raw.width, height: raw.height}]
     if (count > 1) sheets = await get(`/ajax/illust/${enc(id)}/pages`, {user})
@@ -217,7 +218,7 @@ const Site = (() => {
     }
   }
 
-  // 动图的每帧时长和取帧地址。只接受 work() 给出的作品，不另开绕过分级的入口。
+  // 动图的每帧时长和取帧地址。只接受 work() 给出的作品，账号不能看的在那里已经拦下。
   async function ugoira(item, user) {
     const body = await get(`/ajax/illust/${enc(item.id)}/ugoira_meta`, {user})
     const place = /^https:\/\/i\.pximg\.net\/img-zip-ugoira\/(img\/(?:\d+\/){6}\d+)_ugoira/.exec(body.originalSrc || '')?.[1]
@@ -229,11 +230,11 @@ const Site = (() => {
     if (!cursor) {
       const body = await get(`/ajax/illust/${enc(id)}/recommend/init?limit=18`, {user})
       const rest = (body.nextIds || []).map(String)
-      return {...sift(body.illusts), next: rest.length ? rest : null}
+      return {items: sift(body.illusts), next: rest.length ? rest : null}
     }
     const body = await get('/ajax/illust/recommend/illusts?' + ids('illust_ids', cursor.slice(0, 18)), {user})
     const rest = cursor.slice(18)
-    return {...sift(body.illusts), next: rest.length ? rest : null}
+    return {items: sift(body.illusts), next: rest.length ? rest : null}
   }
 
   const comment = raw => ({id: String(raw.id), user: {id: String(raw.userId), name: String(raw.userName || ''), avatar: pic(raw.img)},
@@ -244,7 +245,7 @@ const Site = (() => {
   async function comments(id, offset, limit, user) {
     const body = await get(`/ajax/illusts/comments/roots?illust_id=${enc(id)}&offset=${offset}&limit=${limit}`, {user})
     if (!Array.isArray(body.comments)) throw fail('changed')
-    return {items: body.comments.map(comment), hidden: 0, next: body.hasNext && body.comments.length ? offset + body.comments.length : null}
+    return {items: body.comments.map(comment), next: body.hasNext && body.comments.length ? offset + body.comments.length : null}
   }
 
   async function replies(id, page, user) {
@@ -268,9 +269,9 @@ const Site = (() => {
   // 作者可能有几千个作品：编号一次拿全，内容按屏幕需要一批批取。
   async function authorWorks(id, list, offset, user) {
     const batch = list.slice(offset, offset + 30)
-    if (!batch.length) return {items: [], hidden: 0, next: null}
+    if (!batch.length) return {items: [], next: null}
     const body = await get(`/ajax/user/${enc(id)}/profile/illusts?${ids('ids', batch)}&work_category=illustManga&is_first_page=0`, {user})
-    return {...sift(batch.map(key => body.works?.[key]).filter(Boolean)), next: offset + 30 < list.length ? offset + 30 : null}
+    return {items: sift(batch.map(key => body.works?.[key])), next: offset + 30 < list.length ? offset + 30 : null}
   }
 
   // ----- 登录与收藏 -----
@@ -282,7 +283,8 @@ const Site = (() => {
     if (typeof state?.is_logged_in !== 'boolean') throw fail('changed')
     if (!state.is_logged_in) return null
     if (!/^\d+$/.test(state.user_id)) throw fail('changed')
-    return {id: String(state.user_id), name: String(state.user_name || ''),
+    // level：账号的浏览设置，0 不显示 R-18，1 显示 R-18，2 连 R-18G 也显示。
+    return {id: String(state.user_id), name: String(state.user_name || ''), level: Number(state.user_x_restrict) || 0,
       avatar: Object.values(state.profile_img || {}).map(pic).find(Boolean) || ''}
   }
 
@@ -372,7 +374,7 @@ const Site = (() => {
   }
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
-  return {lang, modes, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, related,
+  return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, related,
     comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
-    home: base + '/', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
+    home: base + '/', settingsURL: base + '/settings/viewing', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()

@@ -97,10 +97,12 @@ header .seg { margin-left: -6px; }
 .card b, .card small { display: block; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card b { font-size: 14px; line-height: 20px; font-weight: 600; margin-top: 6px; }
 .card small { font-size: 12px; line-height: 17px; color: var(--dim); }
-.badge, .ai, .rank { position: absolute; display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 7px; background: rgba(0, 0, 0, .58); color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge, .flags i, .rank { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 7px; background: rgba(0, 0, 0, .58); color: #fff; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.badge, .flags, .rank { position: absolute; }
 .badge { top: 6px; right: 6px; }
 .badge svg { width: 13px; height: 13px; }
-.ai { left: 6px; bottom: 6px; }
+.flags { left: 6px; bottom: 6px; display: flex; gap: 4px; }
+.veiled { display: grid; place-items: center; padding: 10px; color: var(--dim); font-size: 13px; line-height: 1.4; text-align: center; }
 .rank { top: 6px; left: 6px; min-width: 24px; justify-content: center; font-size: 13px; }
 .r1 { background: #f2b705; color: #2b2000; }
 .r2 { background: #c6ccd3; color: #1d2126; }
@@ -116,7 +118,6 @@ header .seg { margin-left: -6px; }
 @keyframes pulse { to { opacity: .5; } }
 
 /* 状态 */
-.note { padding: 4px 2px 10px; font-size: 13px; color: var(--dim); }
 .strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 12px; margin: 4px 0 12px; border-radius: 12px; background: var(--fill); font-size: 14px; line-height: 1.4; }
 .strip .btn { flex: none; background: var(--bg); padding: 0 12px; }
 .state { max-width: 340px; margin: 0 auto; padding: 12vh 8px 32px; text-align: center; color: var(--dim); font-size: 15px; }
@@ -185,7 +186,7 @@ header .seg { margin-left: -6px; }
 .meta b { font-weight: inherit; }
 .meta svg { width: 16px; height: 16px; }
 .counts { margin: 4px 0 10px; }
-.mark-ai { padding: 1px 8px; border-radius: 6px; background: var(--fill); color: var(--text); }
+.flag { padding: 1px 8px; border-radius: 6px; background: var(--fill); color: var(--text); }
 .about { font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-line; user-select: text; -webkit-user-select: text; }
 .about.folded { max-height: calc(1.65em * 6); overflow: hidden; }
 .about a { color: var(--tint); }
