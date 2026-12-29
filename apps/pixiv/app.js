@@ -33,7 +33,7 @@ const Store = {
 }
 
 // ----- 登录状态 -----
-// 只相信网站的回答。上次的状态只用来提前读取首页，确认之前什么也不显示。缓存键带账号编号、浏览设置和语言，换账号或改设置后看不到之前的内容。
+// 只相信网站的回答。上次的状态只用来预选首页的分段和提前读取，确认之前不显示内容。缓存键带账号编号、浏览设置和语言，换账号或改设置后看不到之前的内容。
 const Session = {user: null, state: 'checking', expired: false, error: null, turn: 0}
 // 开头的 2 是缓存的版本：1.1.0 及以前存的列表去掉了 R-18，不能再用。
 const key = name => `2:${Session.user ? `u${Session.user.id}.${Session.user.level}` : 'guest'}:${Site.lang}:${name}`
@@ -44,6 +44,7 @@ Session.ready = new Promise(done => { settled = done })
 async function checkSession(why) {
   const turn = ++Session.turn
   const before = Session.user
+  const was = Session.state
   let user = null
   let error = null
   try {
@@ -52,14 +53,14 @@ async function checkSession(why) {
     error = problem
   }
   if (turn !== Session.turn) return
-  // 回到前台时网络可能还没恢复，不因此当作退出登录。
-  if (error && why === 'resume') return
+  // 回到前台时网络可能还没恢复，不因此当作退出登录。启动时的检查还没回来就被这次取代的，仍要给出结果。
+  if (error && why === 'resume' && was !== 'checking') return
   Object.assign(Session, {user, error, state: error ? 'error' : user ? 'in' : 'guest'})
   Session.expired = Boolean(before && !user && !error) || Session.expired && !user
   if (!error) localStorage.setItem('last', user?.id || 'guest')
   settled()
   const same = before?.id === user?.id && !error
-  if (same && before?.level === user?.level && why !== 'start') return drawMe()
+  if (same && before?.level === user?.level && was === Session.state && why !== 'start') return drawMe()
   if (before && !same) clearStack()
   Marks.reset()
   resetTabs(before && before.id !== user?.id ? ['follow', 'marks', 'search', 'me'] : ['follow', 'marks', 'me'])
@@ -171,6 +172,8 @@ const Tabs = {
       const bar = make('<div class="chip-bar"></div>')
       page.box.before(bar)
       let [picked, type, mode, feed] = ['', '', 'daily', null]
+      let waiting = false // 身份还没确认，只有占位
+      let known = '' // 最近一次确认的登录状态
       // 按上次的登录状态提前要第一批，等确认了身份再决定用不用，省掉一次往返。
       const last = localStorage.getItem('last')
       let early = last && {who: last, batch: last === 'guest' ? Site.ranking('all', 'daily', 1) : Site.discover({id: last}, 0)}
@@ -183,25 +186,28 @@ const Tabs = {
       const drawModes = () => {
         const list = Site.modes(type, Session.user)
         if (!list.includes(mode)) mode = 'daily'
-        bar.innerHTML = chips('mode', list.map(name => [name, modeNames[name]]), mode)
+        const html = chips('mode', list.map(name => [name, modeNames[name]]), mode)
+        if (html === drawModes.last) return
+        bar.innerHTML = drawModes.last = html
         $('[aria-selected=true]', bar).scrollIntoView({block: 'nearest', inline: 'center'})
       }
       const show = next => {
         type = next
         choose(page.el, 'type', type)
-        bar.hidden = type === 'foryou' || !type
+        bar.hidden = type === 'foryou'
+        if (!bar.hidden) drawModes()
         feed?.close()
         feed = null
         page.forget(page.box)
         page.box.scrollTop = 0
-        if (!type) page.box.innerHTML = ghosts()
+        waiting = Session.state === 'checking' && !picked
+        if (waiting) page.box.innerHTML = ghosts()
         else if (type === 'foryou') member(page.box, tide.t('gate.foryou'), () => {
           const user = Session.user
           feed = workFeed(page, page.box, {key: key('foryou'), start: 0, fresh: 1_800_000,
             load: round => round ? Site.discover(user, round) : first(user.id, () => Site.discover(user, 0))})
         })
         else {
-          drawModes()
           const [kind, list, user] = [type, mode, Session.user]
           const name = `rank:${kind}:${list}`
           feed = workFeed(page, page.box, {key: Site.adult(list) ? key(name) : `2:${Site.lang}:${name}`, fresh: 600_000, href: Site.home + 'ranking.php',
@@ -210,20 +216,30 @@ const Tabs = {
       }
       page.el.addEventListener('click', event => {
         const next = event.target.closest('[data-type],[data-mode]')
-        if (!next || next.getAttribute('aria-selected') === 'true') return
+        if (!next) return
+        if (next.dataset.type || waiting) picked = next.dataset.type || type
+        if (next.getAttribute('aria-selected') === 'true' && !waiting) return
         mode = next.dataset.mode || mode
-        if (next.dataset.type) picked = next.dataset.type
         show(next.dataset.type || type)
       })
-      // 没有手动选过时：登录了看推荐，游客看榜单。选过就留在原处，只有推荐的内容随账号重来。
-      page.onsession = () => {
-        const next = picked || (Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
-        // R-18 榜单随账号出现和消失；正看着的榜单还在，就只换按钮。
-        const kept = next !== 'foryou' && Site.modes(next || 'all', Session.user).includes(mode) && !Site.adult(mode)
-        if (next !== type || !kept) show(next)
-        else if (next) drawModes()
+      // 默认：登录了看推荐，游客看榜单，确认之前按上次的状态预选。
+      const usual = () => {
+        const signed = Session.state === 'checking' ? !['guest', null].includes(localStorage.getItem('last')) : Session.user
+        return signed ? 'foryou' : 'all'
       }
-      show(Session.state === 'checking' ? '' : Session.user ? 'foryou' : 'all')
+      // 手动选过就留在原处，只有推荐的内容随账号重来。登录或退出了就不再算数，回到默认。
+      page.onsession = () => {
+        if (['in', 'guest'].includes(Session.state)) {
+          if (known && known !== Session.state) picked = ''
+          known = Session.state
+        }
+        const next = picked || usual()
+        // R-18 榜单随账号出现和消失；正看着的榜单还在，就只换按钮。
+        const kept = !waiting && next !== 'foryou' && Site.modes(next, Session.user).includes(mode) && !Site.adult(mode)
+        if (next !== type || !kept) show(next)
+        else drawModes()
+      }
+      show(usual())
       return page
     },
   },

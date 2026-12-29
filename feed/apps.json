@@ -44,15 +44,15 @@
     },
     {
       "id": "community.pixiv.reader",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "name": "pixiv",
       "names": {
         "zh-Hans": "pixiv",
         "en": "pixiv",
         "ja": "pixiv"
       },
-      "url": "community.pixiv.reader-1.4.0.tideapp",
-      "sha256": "f38ac294f52aca4542e7c9c6760112687673c07fbb51f64aba0b4fd12e1933e1"
+      "url": "community.pixiv.reader-1.4.1.tideapp",
+      "sha256": "5d2d67006cbdcf83544954b576dd9fac476e92d523a48d8d241504b3a47fb171"
     }
   ]
 }
