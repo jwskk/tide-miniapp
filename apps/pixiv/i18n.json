@@ -129,7 +129,15 @@
       "error.login.r18": "R-18 作品要登录 pixiv 后才能查看，账号的浏览设置也要允许。",
       "openSettings": "去原站设置",
       "veiled": "账号设置未显示",
-      "similar": "相似作品"
+      "similar": "相似作品",
+      "follow": "关注",
+      "followed": "已关注",
+      "follow.who": "关注 {name}",
+      "follow.added": "已关注",
+      "follow.removed": "已取消关注",
+      "unfollow": "取消关注",
+      "unfollow.ask": "取消关注 {name}？",
+      "gate.followed": "登录后才能关注作者。"
     },
     "en": {
       "name": "pixiv",
@@ -259,7 +267,15 @@
       "error.login.r18": "R-18 works need a pixiv login, and the account's viewing settings have to allow them.",
       "openSettings": "Open pixiv settings",
       "veiled": "Hidden by your account settings",
-      "similar": "Similar works"
+      "similar": "Similar works",
+      "follow": "Follow",
+      "followed": "Following",
+      "follow.who": "Follow {name}",
+      "follow.added": "Followed",
+      "follow.removed": "Unfollowed",
+      "unfollow": "Unfollow",
+      "unfollow.ask": "Unfollow {name}?",
+      "gate.followed": "Log in to follow artists."
     },
     "ja": {
       "name": "pixiv",
@@ -389,7 +405,15 @@
       "error.login.r18": "R-18作品の閲覧にはログインと、アカウントの閲覧設定での許可が必要です。",
       "openSettings": "pixivの設定を開く",
       "veiled": "アカウント設定により非表示",
-      "similar": "似ている作品"
+      "similar": "似ている作品",
+      "follow": "フォロー",
+      "followed": "フォロー中",
+      "follow.who": "{name}をフォロー",
+      "follow.added": "フォローしました",
+      "follow.removed": "フォローを解除しました",
+      "unfollow": "フォローを解除",
+      "unfollow.ask": "{name}のフォローを解除しますか？",
+      "gate.followed": "フォローするにはログインが必要です。"
     }
   }
 }

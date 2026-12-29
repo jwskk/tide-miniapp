@@ -33,6 +33,7 @@
   {"screenshot": "05-neighbours"},
   {"eval": "document.querySelector('.work .facts .author').click()"},
   {"wait": ".profile .links"},
+  {"expect": "document.querySelectorAll('.profile .follow[aria-pressed=false]:not(.unknown), .work .follow[aria-pressed=false]:not(.unknown)').length === 2"},
   {"expect": "topPage().el.querySelectorAll('.works .card').length > 0", "timeout": 15000},
   {"wait": 1200},
   {"screenshot": "06-artist"},

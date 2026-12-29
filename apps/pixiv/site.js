@@ -25,7 +25,7 @@ const Site = (() => {
     }
   }
 
-  async function request(path, {user = null, form, accept = 'application/json'} = {}) {
+  async function request(path, {user = null, form, sure = false, accept = 'application/json'} = {}) {
     const left = Math.ceil((coolUntil - Date.now()) / 1000)
     if (left > 0) throw fail('rate', {seconds: left})
     const options = {
@@ -55,6 +55,8 @@ const Site = (() => {
     // 潮汐与其他标签共享登录。回应属于别的账号时不能使用。
     const owner = res.headers['x-userid']
     if (user?.id && owner && owner !== user.id) throw fail('session')
+    // 登录过期时网站照样给游客的回答。结果要当真的，没写明是谁就再问一次。
+    if (sure && res.status === 200 && !owner && (await currentUser())?.id !== user.id) throw fail('session')
     if ([400, 401, 403].includes(res.status)) throw fail(user ? 'session' : 'login', {status: res.status})
     if (res.status === 404) throw fail('missing')
     if (res.status !== 200) throw fail('http', {status: res.status})
@@ -282,7 +284,7 @@ const Site = (() => {
     const all = await get(`/ajax/user/${enc(id)}/profile/all`, {user})
     const newest = map => Object.keys(map || {}).sort((a, b) => b - a)
     return {id: String(id), name: String(profile.name), avatar: pic(profile.imageBig) || pic(profile.image),
-      about: String(profile.comment || ''), link: link(profile.webpage) || '', following: Number(profile.following) || 0,
+      followed: profile.isFollowed === true, about: String(profile.comment || ''), link: link(profile.webpage) || '', following: Number(profile.following) || 0,
       illust: newest(all.illusts), manga: newest(all.manga)}
   }
 
@@ -310,14 +312,20 @@ const Site = (() => {
 
   const markOf = async (id, user) => (await get('/ajax/illust/' + enc(id), {user})).bookmarkData?.id
 
-  // 官网的新接口要 x-csrf-token 请求头，潮汐不会发送，所以用仍然有效的旧接口，令牌放在表单里。
+  // 写入要的令牌在网页里，放进表单的 tt。官网放在 x-csrf-token 请求头，潮汐不会发送。
+  async function tokenIn(path, user) {
+    const html = await request(path, {user, accept: 'text/html'})
+    const token = /\\?"token\\?":\\?"([0-9a-f]{32})\\?"/.exec(html)?.[1]
+    if (!token) throw fail('changed')
+    return token
+  }
+
+  // 官网收藏的新接口只认请求头里的令牌，所以用仍然有效的旧接口。
   // 取消收藏要传“收藏编号”。传作品编号时网站同样回答成功，却什么也没做，因此取消后再确认一次。
   async function setBookmark(id, wanted, user) {
     const before = await markOf(id, user)
     if (Boolean(before) === wanted) return
-    const html = await request('/artworks/' + enc(id), {user, accept: 'text/html'})
-    const token = /\\?"token\\?":\\?"([0-9a-f]{32})\\?"/.exec(html)?.[1]
-    if (!token) throw fail('changed')
+    const token = await tokenIn('/artworks/' + enc(id), user)
     const form = wanted ? {mode: 'add_bookmark_illust', restrict: '0', tag: '', id, tt: token}
       : {mode: 'delete_bookmark_illust', id: before, tt: token}
     let answer
@@ -327,6 +335,31 @@ const Site = (() => {
       throw error.code ? error : fail('changed')
     }
     if (!answer?.isSucceed || (!wanted && await markOf(id, user))) throw fail('changed')
+  }
+
+  async function followed(id, user) {
+    const {isFollowed} = await get(`/ajax/user/${enc(id)}?full=0`, {user, sure: true})
+    if (typeof isFollowed !== 'boolean') throw fail('changed')
+    return isFollowed
+  }
+
+  // 关注（公开）用网页的接口，取消用触屏版的：网页取消的那个接口不认表单里的令牌，回答 200 却什么也没做。
+  // 网站怎么回答都不算数，写完再读；刚写完可能读到旧的，隔一会儿再读一次。写入不自动重发。
+  // 先读一次：已经是想要的状态就不写，免得把非公开的关注改成公开。
+  async function setFollow(id, wanted, user) {
+    if (await followed(id, user) === wanted) return
+    const tt = await tokenIn('/users/' + enc(id), user)
+    let problem = null
+    try {
+      if (wanted) await request('/bookmark_add.php', {user, form: {mode: 'add', type: 'user', user_id: id, tag: '', restrict: '0', format: 'json', tt}})
+      else await request('/touch/ajax_api/ajax_api.php', {user, form: {mode: 'delete_bookmark_user', user_id: id, tt}})
+    } catch (error) {
+      if (['session', 'rate', 'verification'].includes(error.code)) throw error
+      problem = error
+    }
+    if (await followed(id, user) === wanted) return
+    await sleep(800)
+    if (await followed(id, user) !== wanted) throw problem || fail('refused')
   }
 
   // ----- 文字 -----
@@ -395,6 +428,6 @@ const Site = (() => {
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
   return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, file, check, related, similar,
-    comments, replies, author, authorWorks, login, currentUser, setBookmark, link, inside, content, speech, stamp,
+    comments, replies, author, authorWorks, login, currentUser, setBookmark, followed, setFollow, link, inside, content, speech, stamp,
     home: base + '/', settingsURL: base + '/settings/viewing', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()

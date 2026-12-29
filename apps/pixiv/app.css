@@ -202,9 +202,20 @@ header .seg { margin-left: -6px; }
 .viewer .film-load { bottom: calc(14px + var(--safe)); }
 .count { position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 12px; background: rgba(0, 0, 0, .58); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .title { font-size: 20px; line-height: 1.35; font-weight: 700; padding-top: 14px; overflow-wrap: anywhere; }
-.author { display: flex; align-items: center; gap: 10px; min-height: 60px; max-width: 100%; }
+/* 关注按钮：看起来 34px 高，可点的有 44px */
+.follow { position: relative; z-index: 0; flex: none; display: inline-grid; place-items: center; min-width: 76px; min-height: 44px; padding: 0 14px; color: var(--on); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.follow::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: 17px; background: var(--tint); }
+.follow span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; }
+.follow svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.follow .on, .follow[aria-pressed=true] .off, .follow.unknown { visibility: hidden; }
+.follow[aria-pressed=true] { color: var(--dim); }
+.follow[aria-pressed=true]::before { background: var(--fill); }
+.follow[aria-pressed=true]:not(.unknown) .on { visibility: visible; }
+/* 关注紧跟作者名，右边空出悬浮的收藏按钮那一块，免得竖图一打开就被它压住。 */
+.byline { display: flex; align-items: center; gap: 12px; padding-right: 64px; }
+.author { display: flex; align-items: center; gap: 10px; min-height: 60px; min-width: 0; }
 .author b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.author > svg, .entry > svg:last-child, .person > svg { width: 16px; height: 16px; color: var(--dim); }
+.author > svg, .entry > svg:last-child { width: 16px; height: 16px; color: var(--dim); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .meta span { display: inline-flex; align-items: center; gap: 4px; }
 .meta b { font-weight: inherit; }
@@ -241,7 +252,7 @@ header .seg { margin-left: -6px; }
 /* 作者与我的 */
 .profile { max-width: 720px; margin: 0 auto; }
 .who { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
-.who > div { min-width: 0; }
+.who > div { flex: 1; min-width: 0; }
 .who h2 { font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
 .who small { color: var(--dim); font-size: 13px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
@@ -251,8 +262,9 @@ header .seg { margin-left: -6px; }
 .entry span { flex: 1; min-width: 0; }
 .entry small { color: var(--dim); font-size: 14px; }
 .fine { padding: 20px 4px; font-size: 13px; color: var(--dim); }
-.person { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; text-align: left; }
-.person span:not(.pic) { flex: 1; min-width: 0; }
+.person { display: flex; align-items: center; gap: 12px; }
+.person > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 68px; text-align: left; }
+.person button:first-child > span:not(.pic) { flex: 1; min-width: 0; }
 .person b, .person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person b { font-size: 15px; font-weight: 600; }
 .person small { font-size: 13px; color: var(--dim); }
@@ -289,7 +301,7 @@ h3 { font-size: 13px; color: var(--dim); padding: 12px 0 4px; }
 /* 浮层 */
 .sheet { position: fixed; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .45); animation: shade .2s; }
 .sheet-card { width: 100%; max-width: 480px; display: grid; gap: 10px; padding: 22px 16px calc(16px + var(--safe)); border-radius: 20px 20px 0 0; background: var(--bg); animation: rise .24s cubic-bezier(.32, .72, 0, 1); }
-.sheet-card p { text-align: center; padding: 0 8px 8px; font-size: 16px; }
+.sheet-card p { overflow-wrap: anywhere; text-align: center; padding: 0 8px 8px; font-size: 16px; }
 @keyframes shade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(60%); } }
 #toast { position: fixed; z-index: 9; left: 50%; bottom: max(calc(72px + var(--safe)), calc(24px + var(--lift, 0px))); transform: translate(-50%, 12px); width: max-content; max-width: 86%; padding: 10px 16px; border-radius: 13px; background: var(--text); color: var(--bg); font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; }
@@ -307,6 +319,10 @@ h3 { font-size: 13px; color: var(--dim); padding: 12px 0 4px; }
 }
 @media (max-width: 350px) {
   .seg button { padding: 0 7px; font-size: 15px; }
+  .byline { padding-right: 0; }
+  .byline .author > svg { display: none; }
+  .who { flex-wrap: wrap; }
+  .who .follow { flex: 1 0 100%; }
   .seg [aria-selected=true]::after { inset-inline: 7px; }
   /* 四个分段在胶囊旁边放不下，换到第二行。 */
   .home header { flex-wrap: wrap; padding-right: 0; }

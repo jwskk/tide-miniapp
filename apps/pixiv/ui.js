@@ -22,7 +22,7 @@ const paths = {
   view: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   like: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 10v.5M15.5 10v.5M8 14.5c2 2.5 6 2.5 8 0',
   out: 'M14 4h6v6M20 4l-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4',
-  pages: 'M8 4h12v12H8zM16 16v4H4V8h4', play: 'M8 5l11 7-11 7z',
+  check: 'M5 12.5l4.5 4.5L19 7.5', pages: 'M8 4h12v12H8zM16 16v4H4V8h4', play: 'M8 5l11 7-11 7z',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2', pause: 'M8.5 5v14M15.5 5v14', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   retry: 'M20 11a8 8 0 1 0-1.5 6M20 4v7h-7',
 }
@@ -51,7 +51,7 @@ function reason(error) {
     case 'limited': return error.rating === 2 ? tide.t('error.limited.g') : error.rating ? tide.t('error.limited') : tide.t('error.limited.other')
     case 'changed': return tide.t('error.changed')
     case 'login': return error.rating ? tide.t('error.login.r18') : tide.t('error.login')
-    case 'session': return tide.t('error.refused')
+    case 'session': case 'refused': return tide.t('error.refused')
     case 'http': return tide.t('error.http', {code: error.status})
     default: return tide.t('error.other')
   }
@@ -701,6 +701,7 @@ function clearStack() {
 function ask(text, yes, danger = false) {
   return new Promise(resolve => {
     let answer = false
+    $('#toast').classList.remove('on') // 别盖在按钮上
     const el = make(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(text)}"><div class="sheet-card">
       <p>${esc(text)}</p><button class="btn ${danger ? 'danger' : 'primary'}" data-yes>${esc(yes)}</button>
       <button class="btn" data-no>${esc(tide.t('cancel'))}</button></div></div>`)

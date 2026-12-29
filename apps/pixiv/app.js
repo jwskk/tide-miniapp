@@ -62,6 +62,7 @@ async function checkSession(why) {
   const same = before?.id === user?.id && !error
   if (same && before?.level === user?.level && was === Session.state && why !== 'start') return drawMe()
   if (before && !same) clearStack()
+  if (before?.id !== user?.id) Follows.reset()
   Marks.reset()
   resetTabs(before && before.id !== user?.id ? ['follow', 'marks', 'search', 'me'] : ['follow', 'marks', 'me'])
   tabs.get('home')?.onsession()
@@ -105,6 +106,87 @@ function member(host, text, show, kind = 'wall') {
   else if (Session.state === 'error') host.innerHTML = errorHTML(Session.error).replace('data-act="retry"', 'data-act="recheck"')
   else if (!Session.user) host.innerHTML = gate(text)
   else show()
+}
+
+// ----- 关注作者 -----
+// 按作者编号在内存里记是否已关注，各处的按钮都照这里画，改一处别处跟着变。换了账号就清空。
+const Follows = {
+  states: new Map(), reading: new Map(), busy: new Set(), wrote: new Map(), turn: 0, changed: 0, people: null,
+  reset() {
+    this.turn++
+    for (const part of [this.states, this.reading, this.busy, this.wrote]) part.clear()
+    for (const id of new Set([...document.querySelectorAll('[data-follow]')].map(el => el.dataset.follow))) this.watch(id)
+  },
+  // 两种文字叠在同一格里，宽度取长的那个，状态变了也不跳。没读到之前占着位置但看不见。
+  html(user) {
+    return `<button class="follow" data-follow="${esc(user.id)}" data-name="${esc(user.name)}" aria-label="${esc(tide.t('follow.who', {name: user.name}))}">
+      <span class="off">${esc(tide.t('follow'))}</span><span class="on">${icon('check')}${esc(tide.t('followed'))}</span></button>`
+  },
+  paint(id) {
+    const state = Session.state === 'checking' ? undefined : Session.user ? this.states.get(id) : false
+    for (const el of document.querySelectorAll(`[data-follow="${CSS.escape(id)}"]`)) {
+      el.hidden = id === Session.user?.id
+      el.classList.toggle('unknown', state === undefined)
+      el.setAttribute('aria-pressed', String(state === true))
+      el.disabled = this.busy.has(id)
+    }
+  },
+  // 按钮放进页面后调用：先画，还不知道就去读。读不到就让它一直看不见，不打扰别的内容。
+  watch(id) {
+    this.paint(id)
+    if (!Session.user || id === Session.user.id || this.states.has(id) || this.reading.has(id)) return
+    const asked = performance.now()
+    const turn = this.turn
+    this.reading.set(id, asked)
+    Site.followed(id, Session.user).then(on => {
+      if (turn !== this.turn) return
+      this.reading.delete(id)
+      this.learn(id, on, asked)
+    }, () => {
+      // 隔一会儿再打开才重读，不在同一页里反复试。
+      setTimeout(() => turn === this.turn && this.reading.delete(id), 10_000)
+    })
+  },
+  // 读到的状态。比最近一次改动更早发出的读取不算数。
+  learn(id, on, asked) {
+    if (!Session.user || this.busy.has(id) || (this.wrote.get(id) || 0) > asked) return
+    this.states.set(id, on)
+    this.paint(id)
+  },
+  async toggle(id, name) {
+    if (!Session.user) {
+      if (await ask(tide.t('gate.followed'), tide.t('login'))) login()
+      return
+    }
+    const old = this.states.get(id)
+    const turn = this.turn
+    if (old === undefined || this.busy.has(id)) return
+    if (old && !await ask(tide.t('unfollow.ask', {name}), tide.t('unfollow'), true)) return
+    if (turn !== this.turn || this.busy.has(id) || this.states.get(id) !== old) return
+    const wanted = !old
+    this.busy.add(id)
+    this.states.set(id, wanted)
+    this.paint(id)
+    try {
+      await Site.setFollow(id, wanted, Session.user)
+      if (turn !== this.turn) return
+      this.changed = performance.now()
+      for (const name of ['follow', 'people', 'author:' + id]) tide.cache.delete(key(name)).catch(() => {})
+      // 关注列表按位置翻页，人数变了，下一批的起点跟着移动。
+      if (this.people?.next != null) this.people.next = Math.max(0, this.people.next + (wanted ? 1 : -1))
+      toast(wanted ? tide.t('follow.added') : tide.t('follow.removed'))
+    } catch (error) {
+      if (turn !== this.turn || await sessionDoubt(error) || turn !== this.turn) return
+      this.states.set(id, old)
+      toast(`${tide.t('mark.failed')} ${reason(error)}`)
+    } finally {
+      if (turn === this.turn) {
+        this.busy.delete(id)
+        this.wrote.set(id, performance.now())
+        this.paint(id)
+      }
+    }
+  },
 }
 
 // ----- 卡片 -----
@@ -247,7 +329,12 @@ const Tabs = {
     label: tide.t('tab.follow'),
     build() {
       const page = makePage('tab', `<h1>${esc(tide.t('tab.follow'))}</h1>`)
-      member(page.box, tide.t('gate.follow'), () => workFeed(page, page.box, {key: key('follow'), fresh: 60_000,
+      let feed = null
+      // 关注有增减后回到这一栏：在顶部就刷新，已经往下看了不打断。
+      page.onshow = () => {
+        if (feed?.began < Follows.changed && page.box.scrollTop < 60) feed.open({force: true})
+      }
+      member(page.box, tide.t('gate.follow'), () => feed = workFeed(page, page.box, {key: key('follow'), fresh: 60_000,
         load: n => Site.following(Session.user, n), href: Site.home + 'bookmark_new_illust.php',
         empty: () => `<div class="state"><strong>${esc(tide.t('follow.empty'))}</strong><p>${esc(tide.t('follow.hint'))}</p></div>`}))
       return page
@@ -445,8 +532,9 @@ function openWork(id, seed) {
     const top = $('.top', info)
     page.forget(top)
     top.innerHTML = `<h2 class="title">${esc(item.title || tide.t('untitled'))}</h2>
-      <button class="author" data-author="${esc(item.user.id)}"><b>${esc(item.user.name)}</b>${icon('next')}</button>`
+      <div class="byline"><button class="author" data-author="${esc(item.user.id)}"><b>${esc(item.user.name)}</b>${icon('next')}</button>${Follows.html(item.user)}</div>`
     $('.author', top).prepend(avatar(page, item.user))
+    Follows.watch(item.user.id)
     $('h1', page.el).textContent = item.title || tide.t('untitled')
   }
   const drawNear = (item, center) => {
@@ -824,12 +912,13 @@ function openAuthor(id, seed) {
     $('h1', page.el).textContent = next.name
     page.forget(head)
     const types = ['illust', 'manga'].filter(name => next[name].length)
-    head.innerHTML = `<div class="who"><div><h2>${esc(next.name)}</h2><small>${esc(tide.t('following', {n: next.following}))}</small></div></div>
+    head.innerHTML = `<div class="who"><div><h2>${esc(next.name)}</h2><small>${esc(tide.t('following', {n: next.following}))}</small></div>${Follows.html(next)}</div>
       <div class="about"></div>
       <div class="links">${next.link ? `<button class="btn" data-href="${esc(next.link)}">${esc(tide.t('website'))}${icon('out')}</button>` : ''}
       <button class="btn" data-href="${esc(Site.authorURL(id))}">${esc(tide.t('openSite'))}${icon('out')}</button></div>
       ${types.length ? segments('works', types.map(name => [name, `${typeNames[name]} ${next[name].length}`]), type || types[0]) : ''}`
     $('.who', head).prepend(avatar(page, next, 'large'))
+    Follows.paint(id)
     $('.about', head).textContent = next.about
     fold($('.about', head))
     if (!types.length) works.innerHTML = `<div class="state"><strong>${esc(tide.t('author.empty'))}</strong></div>`
@@ -843,13 +932,20 @@ function openAuthor(id, seed) {
     stale.replaceChildren()
     await Session.ready
     if (!page.el.isConnected) return
+    const asked = performance.now()
     try {
-      await tide.cache.show(key('author:' + id), () => Site.author(id, Session.user), async (next, state) => {
+      await tide.cache.show(key('author:' + id), async () => {
+        const next = await Site.author(id, Session.user)
+        Follows.learn(id, next.followed, asked)
+        return next
+      }, async (next, state) => {
         if (!page.el.isConnected) return
         if (!state.error) return draw(next, state.cached)
         if (await sessionDoubt(state.error)) return
         stale.innerHTML = `<div class="strip"><span>${esc(tide.t('stale'))} ${esc(reason(state.error))}</span>${button('load', tide.t('retry'))}</div>`
       }, {fresh: 120_000})
+      // 只用了缓存时，它记的关注状态可能已经过时，另读一次。
+      if (page.el.isConnected) Follows.watch(id)
     } catch (error) {
       if (await sessionDoubt(error) || !page.el.isConnected) return
       head.innerHTML = errorHTML(error, Site.authorURL(id)).replace('data-act="retry"', 'data-act="load"')
@@ -864,6 +960,7 @@ function openAuthor(id, seed) {
     const next = event.target.closest('[data-works]')?.dataset.works
     if (next && next !== type) show(next)
   })
+  page.onlogin = load
   push(page)
   load()
 }
@@ -935,12 +1032,21 @@ function marksTab() {
 function openPeople() {
   const page = makePage('push narrow', backHead(tide.t('my.people')))
   push(page)
-  workFeed(page, page.box, {key: key('people'), start: 0, kind: 'rows', load: offset => Site.people(Session.user, offset),
+  Follows.people = workFeed(page, page.box, {key: key('people'), start: 0, kind: 'rows',
+    load: async offset => {
+      const asked = performance.now()
+      const batch = await Site.people(Session.user, offset)
+      batch.items.forEach(user => Follows.learn(user.id, true, asked))
+      return batch
+    },
     row: user => {
-      const el = make(`<button class="person" data-author="${esc(user.id)}"><span><b>${esc(user.name)}</b><small>${esc(user.about)}</small></span>${icon('next')}</button>`)
-      el.prepend(avatar(page, user))
+      const el = make(`<div class="person"><button data-author="${esc(user.id)}"><span><b>${esc(user.name)}</b><small>${esc(user.about)}</small></span></button>${Follows.html(user)}</div>`)
+      el.firstElementChild.prepend(avatar(page, user))
+      // 在列表里就是已关注。取消后这一行留着，可以马上点回来。
+      if (!Follows.states.has(user.id)) Follows.states.set(user.id, true)
       return el
     },
+    ondraw: () => page.el.querySelectorAll('[data-follow]').forEach(el => Follows.paint(el.dataset.follow)),
     empty: () => `<div class="state"><strong>${esc(tide.t('people.empty'))}</strong></div>`})
 }
 
@@ -999,7 +1105,7 @@ const actions = {
 document.addEventListener('click', event => {
   const target = event.target.closest('button, a[data-href], [data-work]')
   if (!target) return
-  const {tab, act, href, word, work, author, replies} = target.dataset
+  const {tab, act, href, word, work, author, follow, replies} = target.dataset
   const page = topPage()
   if (tab) return showTab(tab)
   if (href) {
@@ -1015,6 +1121,7 @@ document.addEventListener('click', event => {
     return openWork(work, target.item)
   }
   if (author) return openAuthor(author)
+  if (follow) return Follows.toggle(follow, target.dataset.name)
   if (word) return openSearch(word)
   if (replies) return openReplies(target)
   if (!act) return
