@@ -754,6 +754,39 @@ section { margin-top: 16px; }
   font-weight: 650;
 }
 
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, .45);
+  animation: shade .2s;
+}
+.sheet-card {
+  width: 100%;
+  max-width: 480px;
+  display: grid;
+  gap: 10px;
+  padding: 22px 16px calc(16px + var(--safe));
+  border-radius: 20px 20px 0 0;
+  background: var(--bg);
+  animation: rise .24s cubic-bezier(.32, .72, 0, 1);
+}
+.sheet-card p {
+  text-align: center;
+  text-wrap: balance;
+  white-space: pre-line;
+  padding: 0 8px 8px;
+}
+.btn.danger { background: #c62828; color: #fff; }
+@keyframes shade { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet-card { animation: none; }
+}
+
 #toast {
   position: fixed;
   z-index: 9;

@@ -256,6 +256,7 @@ header.bar strong {
   border: .5px solid var(--line);
   border-radius: 15px;
   padding: 16px;
+  overflow-wrap: anywhere;
 }
 .detail-card h1 {
   font-size: 20px;
@@ -327,19 +328,26 @@ header.bar strong {
   -webkit-user-select: text;
 }
 .comment-body p + p { margin-top: 8px; }
-.comment-body pre, .comment-body code {
+.comment-body pre, .comment-body code, .detail-text pre, .detail-text code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
   background: var(--fill);
   border-radius: 5px;
   padding: 1px 4px;
 }
-.comment-body pre {
+.comment-body pre, .detail-text pre {
   padding: 8px;
   overflow-x: auto;
   margin-top: 6px;
   white-space: pre-wrap;
 }
+.comments-note {
+  text-align: center;
+  font-size: 13px;
+  color: var(--dim);
+  padding-top: 4px;
+}
+.all-comments { width: 100%; margin-top: 12px; }
 .ext-link {
   color: var(--tint);
   text-decoration: underline;

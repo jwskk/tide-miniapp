@@ -361,10 +361,14 @@ function drawCategories(v, categories) {
   }).join('') || `<div class="empty">${esc(tide.t('none'))}${action('retry',tide.t('retry'))}</div>`
 }
 
+// 楼层里会变的部分，刷新时用来判断要不要重画。
+const versionOf = p => JSON.stringify([p.html,p.likes])
+
 function postNode(p, first) {
   const el = document.createElement('article')
   el.className = first ? 'article' : 'reply'
   el.dataset.floor = p.id
+  el.version = versionOf(p)
   const author = p.author || tide.t('genericCategory')
   el.innerHTML = `<div class="byline">
     <b class="initial">${esc([...author][0].toUpperCase())}</b>
@@ -372,6 +376,7 @@ function postNode(p, first) {
     ${p.replyTo ? `<small>${esc(tide.t('replyTo',{n:p.replyTo}))}</small>` : ''}
     <span>${esc(first?tide.t('author'):tide.t('floor',{n:p.number}))}</span>
     </div><div class="prose"></div><div class="post-actions">
+      <button class="out" data-act="reply" data-floor-number="${p.number}" aria-label="${esc(tide.t('reply') + ' ' + tide.t('floor',{n:p.number}))}">${icon('replies')}${esc(tide.t('reply'))}</button>
       ${p.likes ? metric('likes',p.likes) : ''}
       ${account ? `<button class="control" data-act="savePost" data-post="${p.id}" disabled>${icon('save')}</button>` : ''}
     </div>`
@@ -391,6 +396,7 @@ function addPosts(v, posts) {
 function drawTopic(v, data) {
   const {posts, remaining, title} = data
   v.remaining = remaining
+  v.asked = new Set()
   v.box.innerHTML = `<h2 class="headline">${esc(title)}</h2><div class="lead"></div>
     <h2 class="reply-title">${esc(tide.t('comment'))}</h2><div class="replies"></div><footer></footer>`
   v.box.querySelector('.lead').append(postNode(posts[0],true))
@@ -447,22 +453,90 @@ async function toggleBookmark(v, post) {
   }
 }
 
-// 返回前台只刷新书签，保留已经翻到的楼层和滚动位置。
+// 屏幕顶端的那一楼和它的位置。keep 用来跳过即将移除的楼层。
+function topFloor(v, keep = () => true) {
+  const top = v.box.getBoundingClientRect().top
+  for (const el of v.box.querySelectorAll('[data-floor]')) {
+    const box = el.getBoundingClientRect()
+    if (box.bottom > top + 1 && keep(Number(el.dataset.floor))) return {id:Number(el.dataset.floor),y:box.top}
+  }
+}
+
+// 改动内容，但让屏幕上正看着的那一楼留在原处。
+function inPlace(v, change, keep) {
+  const place = topFloor(v,keep)
+  change()
+  const el = place && v.box.querySelector('[data-floor="'+place.id+'"]')
+  if (el) v.box.scrollTop += el.getBoundingClientRect().top - place.y
+}
+
+// 从原帖回来后更新回复：已翻到的楼层都留着，只重画有变化的，移除已删除的。
+async function mergePosts(v, data, active) {
+  const find = id => v.box.querySelector('[data-floor="'+id+'"]')
+  const added = data.remaining.filter(id=>!v.asked.has(id) && !v.remaining.includes(id) && !find(id))
+  // 已经读到末尾就把新回复接上，否则留给「继续加载回复」，不打乱顺序。
+  const batch = v.remaining.length ? [] : added.slice(0,20)
+  const extra = batch.length ? await Site.posts(v.item.id,batch,account) : []
+  if (!active()) return
+  batch.forEach(id=>v.asked.add(id))
+  const alive = new Set([...data.posts.map(p=>p.id),...data.remaining])
+  let grown = added.length > 0
+  inPlace(v,() => {
+    for (const el of v.box.querySelectorAll('.reply')) if (!alive.has(Number(el.dataset.floor))) el.remove()
+    const replies = v.box.querySelector('.replies')
+    for (const p of [...data.posts,...extra]) {
+      const old = find(p.id)
+      if (old?.version === versionOf(p)) continue
+      const el = postNode(p,p.number === 1)
+      if (old) {
+        el.classList.toggle('focused',old.classList.contains('focused'))
+        old.replaceWith(el)
+        continue
+      }
+      grown = true
+      const before = [...replies.children].findLast(row=>Number(row.dataset.floor) < p.id)
+      if (before) before.after(el)
+      else replies.prepend(el)
+    }
+    v.remaining = data.remaining.filter(id=>!v.asked.has(id) && !find(id))
+    addPosts(v,[])
+  },id=>alive.has(id))
+  tide.cache.set(cacheKey('topic:' + v.item.id),data).catch(error=>console.warn(error))
+  if (grown && current === v) notify(tide.t('newReplies'))
+}
+
+// 返回前台只刷新书签，看过原站页面后（v.stale）连同回复一起刷新，都保留已经翻到的楼层和滚动位置。
 async function refreshMarks(v) {
+  // 首屏还没显示出来，直接重新加载。
+  if (v.stale && !v.box.querySelector('.replies')) {
+    v.stale = false
+    return load(v,{refresh:true})
+  }
   const token = v.markRequest = Symbol()
+  const active = () => v.el.isConnected && token === v.markRequest
+  const withPosts = v.stale
+  // 迟到的首屏刷新会重画整页，丢掉已翻到的楼层。
+  if (withPosts) v.request = null
   v.marks = null
   updateBookmark(v)
-  v.box.querySelector('.mark-error')?.remove()
+  inPlace(v,() => v.box.querySelector('.mark-error')?.remove())
   try {
     const data = await Site.topic(v.item.id,account)
-    if (!v.el.isConnected || token !== v.markRequest) return
+    if (!active()) return
+    if (withPosts) {
+      await mergePosts(v,data,active)
+      if (!active()) return
+      v.stale = false
+    }
     v.marks = data.marks
     updateBookmark(v)
     if (v.focusPost) await focusSavedPost(v)
   } catch (err) {
-    if (!v.el.isConnected || token !== v.markRequest) return
+    if (!active()) return
     if (err.code === 'accountChanged') return resetSession(null,err,'account')
-    v.box.insertAdjacentHTML('afterbegin',`<div class="mark-error">${action('retryMarks',tide.t('retryMarks'))}</div>`)
+    const label = tide.t(withPosts ? 'retryReplies' : 'retryMarks')
+    inPlace(v,() => v.box.insertAdjacentHTML('afterbegin',`<div class="mark-error">${action('retryMarks',label)}</div>`))
+    if (withPosts && current === v) notify(tide.t('refreshFailed'))
   }
 }
 
@@ -477,6 +551,7 @@ async function morePosts(v) {
     if (!v.el.isConnected) return
     // 定位收藏楼层也可能取回同一条回复，使用本批 ID 而非数组下标推进。
     v.remaining = v.remaining.filter(id=>!batch.includes(id))
+    batch.forEach(id=>v.asked.add(id))
     addPosts(v,posts.filter(post=>!v.box.querySelector('[data-floor="'+post.id+'"]')))
   } catch (err) {
     if (!v.el.isConnected) return
@@ -516,6 +591,9 @@ async function focusSavedPost(v) {
   v.focusPost = null
 }
 
+// 登录后的内容按账号分开缓存。
+const cacheKey = resource => account ? 'u' + account.id + ':' + resource : resource
+
 // 只有本次请求仍属于此页时才接纳结果，旧搜索和后台刷新不能覆盖新内容。
 async function load(v, {append=false, refresh=false} = {}) {
   const {box,type,item,category,q} = v
@@ -528,7 +606,7 @@ async function load(v, {append=false, refresh=false} = {}) {
   const user = account
   const resource = detail ? 'topic:' + item.id : search ? 'search:' + page + ':' + q :
     category ? 'category:' + category.id + ':' + page : type + ':' + page
-  const key = user ? 'u' + user.id + ':' + resource : resource
+  const key = cacheKey(resource)
   const prepared = v.prepared
   delete v.prepared
   const href = detail ? Site.original(item.id) : search ? Site.searchURL(q) : Site.url(kind)
@@ -622,14 +700,10 @@ root.addEventListener('click', async event => {
     updateBookmark(current)
     return
   }
-  if (href || act === 'original') {
+  if (href || act === 'original' || act === 'reply') {
     event.preventDefault()
-    try {
-      await tide.openURL(href || Site.original(current.item.id))
-    } catch {
-      notify(tide.t('error.open'))
-    }
-    return
+    const post = act === 'reply' ? Number(button.closest('[data-floor]').dataset.floor) : null
+    return openSite(href || Site.original(current.item.id,button.dataset.floorNumber),post)
   }
   switch (act) {
     case 'login': await checkSession('login'); break
@@ -654,18 +728,55 @@ root.addEventListener('click', async event => {
   }
 })
 
-tide.app.onresume = async ({away}) => {
+// 网页盖在小程序上面，关掉后还在原来的位置。关闭时不会触发 onresume，看过 LINUX DO 自己的页面后要在这里核对。
+async function openSite(address, post) {
+  const view = current
+  try {
+    await tide.openPage(address)
+  } catch (error) {
+    // 连点两下、或小程序已被关掉，都不算打不开。
+    if (!['limit','cancelled'].includes(error.code)) notify(tide.t('error.open'))
+    return
+  }
+  if (!Site.owns(address)) return
+  if (view.type === 'detail') view.stale = true
+  await recheck(post)
+}
+
+// 离开过之后重新核对账号，再更新正看着的话题或收藏。post 是点了「去原帖回复」的那一楼。
+// 返回 false 表示这一页没有要核对的。
+async function recheck(post) {
   resumeCount++
-  if (checking) return
+  if (checking) return true
   const previous = current
+  // 游客看的都是公开内容，在原帖页面登录后可以回到刚才那一楼。
+  const reading = !account && previous.stale && {item:previous.item,
+    focusPost:post || (previous.box.scrollTop > 40 ? topFloor(previous)?.id : null)}
   await checkSession('resume')
-  if (previous !== current) return
-  if (account && current.type === 'saved') return showSaved(current)
-  if (account && current.type === 'detail') {
+  if (previous !== current) {
+    if (!reading || !account) return true
+    // 重置时已经要求退回第一层，等它完成才能再打开话题。
+    if (history.state?.depth) await new Promise(done=>window.addEventListener('popstate',done,{once:true}))
+    push('detail',{title:tide.t('detail'),...reading})
+    updateBookmark(current)
+    notify(tide.t('loginConfirmed'))
+    return true
+  }
+  if (account && current.type === 'saved') {
+    showSaved(current)
+    return true
+  }
+  if (current.type === 'detail' && (account || current.stale)) {
     const saved = screens.get('saved')
     if (saved) saved.dirty = true
-    return refreshMarks(current)
+    refreshMarks(current)
+    return true
   }
+  return false
+}
+
+tide.app.onresume = async ({away}) => {
+  if (await recheck()) return
   // 已经向下翻页时不替换列表，避免回到程序后丢失当前位置。
   if (away > 180000 && ['latest','top'].includes(current.type) && !current.page && current.box.scrollTop < 40)
     load(current,{refresh:true})

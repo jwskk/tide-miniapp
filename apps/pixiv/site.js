@@ -373,6 +373,7 @@ const Site = (() => {
     }
     return ['http:', 'https:'].includes(target.protocol) && !target.username && !target.password ? target.href : ''
   }
+  const owns = href => /(^|\.)pixiv\.net$/.test(new URL(href).hostname)
   // 站内的作品和作者留在小程序里打开。
   const inside = href => {
     const m = /^https:\/\/(?:www\.)?pixiv\.net\/(?:en\/)?(artworks|users)\/(\d+)\/?$/.exec(href)
@@ -428,6 +429,6 @@ const Site = (() => {
   const stamp = id => `https://s.pximg.net/common/images/stamp/generated-stamps/${id}_s.jpg`
 
   return {lang, modes, adult, sleep, image, ranking, search, suggest, discover, following, bookmarks, people, work, ugoira, file, check, related, similar,
-    comments, replies, author, authorWorks, login, currentUser, setBookmark, followed, setFollow, link, inside, content, speech, stamp,
+    comments, replies, author, authorWorks, login, currentUser, setBookmark, followed, setFollow, link, owns, inside, content, speech, stamp,
     home: base + '/', settingsURL: base + '/settings/viewing', workURL: id => base + '/artworks/' + id, authorURL: id => base + '/users/' + id}
 })()

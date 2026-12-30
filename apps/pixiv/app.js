@@ -95,6 +95,21 @@ async function login() {
   } else if (finished) toast(tide.t('login.not'))
 }
 
+// 网页盖在小程序上面，关掉后还在原来的位置。关闭时不会触发 onresume，所以看过 pixiv 自己的页面后在这里核对账号。
+async function openSite(href) {
+  try {
+    await tide.openPage(href)
+  } catch (error) {
+    // 连点两下、或小程序已被关掉，都不算打不开。
+    if (!['limit', 'cancelled'].includes(error.code)) toast(tide.t('error.open'))
+    return
+  }
+  if (!Site.owns(href)) return
+  const guest = !Session.user
+  await checkSession('resume')
+  if (guest && Session.user) topPage()?.onlogin?.()
+}
+
 const gate = text => `<div class="state gate">${icon('me')}
   <strong>${esc(Session.expired ? tide.t('title.expired') : tide.t('title.login'))}</strong>
   <p>${esc(Session.expired ? tide.t('login.expired') : text)}</p>
@@ -1113,7 +1128,7 @@ document.addEventListener('click', event => {
     const inside = Site.inside(href)
     // 正文里的站内链接留在小程序里，按钮则总是去原站。
     if (inside && target.localName === 'a') return inside.type === 'work' ? openWork(inside.id) : openAuthor(inside.id)
-    return tide.openURL(href).catch(() => toast(tide.t('error.open')))
+    return openSite(href)
   }
   if (work) {
     const failed = event.target.closest('.pic.failed')

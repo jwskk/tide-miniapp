@@ -168,6 +168,8 @@ nav button.signed::before {content:""; position:absolute; top:10px; right:0; wid
 .mark-label {background:var(--cream); color:var(--amber); padding:3px 8px; border-radius:5px; flex:none}
 .post-actions {display:flex; justify-content:flex-end; gap:12px; align-items:center; color:var(--sub)}
 .post-actions .control {margin-right:-11px}
+.reply .post-actions {margin-bottom:-9px}
+.post-actions .out {margin:0 auto 0 -15px; font-size:13px; font-weight:550}
 .post-actions svg {width:19px; height:19px}
 .post-actions .metric svg {width:16px; height:16px}
 .mark-error {margin:12px 0; text-align:center}

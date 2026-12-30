@@ -42,6 +42,18 @@
     "screenshot": "02-detail.png"
   },
   {
+    "tap": ".license-box [data-url]"
+  },
+  {
+    "eval": "window.before = document.querySelector('.push').scrollTop"
+  },
+  {
+    "page": "close"
+  },
+  {
+    "expect": "document.querySelector('.push').scrollTop === before && !document.querySelector('#toast').classList.contains('on')"
+  },
+  {
     "tap": "[data-toggle-save]"
   },
   {
@@ -94,6 +106,33 @@
     "screenshot": "04-history.png"
   },
   {
+    "tap": "[data-clear-history]"
+  },
+  {
+    "wait": 400
+  },
+  {
+    "screenshot": "05-clear.png"
+  },
+  {
+    "tap": ".sheet [data-no]"
+  },
+  {
+    "expect": "!document.querySelector('.sheet') && Store.historyList().length === 1"
+  },
+  {
+    "tap": "[data-clear-history]"
+  },
+  {
+    "wait": 400
+  },
+  {
+    "tap": ".sheet [data-yes]"
+  },
+  {
+    "expect": "!document.querySelector('.sheet') && Store.historyList().length === 0 && Store.savedList().length === 1 && !document.querySelector('.hist-item')"
+  },
+  {
     "tap": "#bar [data-tab='library']"
   },
   {
@@ -108,6 +147,6 @@
     }
   },
   {
-    "screenshot": "05-empty.png"
+    "screenshot": "06-empty.png"
   }
 ]

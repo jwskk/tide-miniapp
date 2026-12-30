@@ -15,44 +15,44 @@
     },
     {
       "id": "community.hackernews.reader",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "name": "Hacker News",
-      "url": "community.hackernews.reader-1.2.0.tideapp",
-      "sha256": "c2c3a2fc1ef4b9889a0e5a3efd039145237a1838c1a5bb868d738df492b4aaeb"
+      "url": "community.hackernews.reader-1.3.0.tideapp",
+      "sha256": "56f2057a960f7aa1dd4dc199d8d823ebad24e72eb366d01807ddee4c6fd0cf74"
     },
     {
       "id": "community.linuxdo.reader",
-      "version": "1.2.3",
+      "version": "1.3.0",
       "name": "LINUX DO",
       "names": {
         "zh-Hans": "LINUX DO",
         "en": "LINUX DO"
       },
-      "url": "community.linuxdo.reader-1.2.3.tideapp",
-      "sha256": "27e526139b02fc779fd63868b9845aa641522918fa3f5316f349cf66c45b4957"
+      "url": "community.linuxdo.reader-1.3.0.tideapp",
+      "sha256": "7bd390c4dc8a2b9e49785f098417d52e1aac5872fa8760b83152edd624824c06"
     },
     {
       "id": "community.archive.oldcartoons",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "name": "老动画馆",
       "names": {
         "zh-Hans": "老动画馆",
         "en": "Classic Cartoons"
       },
-      "url": "community.archive.oldcartoons-1.1.0.tideapp",
-      "sha256": "c01eb8a191b2a0b026390117eab44d81943568af6dd522d93412c2ab75155dfd"
+      "url": "community.archive.oldcartoons-1.1.1.tideapp",
+      "sha256": "44c55f820c465536a3ff07d1f1a8716d5d7e2730574e9868ac91e31f6c3e4bd7"
     },
     {
       "id": "community.pixiv.reader",
-      "version": "1.5.0",
+      "version": "1.5.1",
       "name": "pixiv",
       "names": {
         "zh-Hans": "pixiv",
         "en": "pixiv",
         "ja": "pixiv"
       },
-      "url": "community.pixiv.reader-1.5.0.tideapp",
-      "sha256": "76a5da162b2418e2ebd42973da6e9aa574083f2076b4be45884e13f1cfd404fe"
+      "url": "community.pixiv.reader-1.5.1.tideapp",
+      "sha256": "79087fe1d68d6e291e267caf702ea5758d3b6433dc86c46ebade383eb61089d7"
     },
     {
       "id": "community.comicdays.reader",

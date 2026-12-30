@@ -552,10 +552,42 @@ function push(node) {
 addEventListener('popstate', e => {
   const depth = e.state?.depth || 0;
   while ($('#stack').children.length > depth) {
-    $('#stack').lastElementChild.remove();
+    const gone = $('#stack').lastElementChild;
+    gone.remove();
+    gone.onclosed?.();
   }
   Tabs[currentTab]?.refresh?.($(`#tab-${currentTab}`));
 });
+
+// A sheet that asks before something is lost. It is part of the history, so going back means no, as do Escape and a tap beside it.
+function ask(text, yes) {
+  return new Promise(resolve => {
+    let answer = false;
+    let isClosing = false;
+    const sheet = el(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(text)}">
+      <div class="sheet-card">
+        <p>${esc(text)}</p>
+        <button class="btn danger" data-yes>${esc(yes)}</button>
+        <button class="btn" data-no>${t('cancel')}</button>
+      </div>
+    </div>`);
+    const close = chosen => {
+      if (isClosing) return;
+      isClosing = true;
+      answer = chosen;
+      history.back();
+    };
+    sheet.addEventListener('click', e => {
+      e.stopPropagation();
+      if (e.target.closest('[data-yes]')) close(true);
+      else if (e.target === sheet || e.target.closest('[data-no]')) close(false);
+    });
+    sheet.addEventListener('keydown', e => { if (e.key === 'Escape') close(false); });
+    sheet.onclosed = () => resolve(answer);
+    push(sheet);
+    $('[data-no]', sheet).focus({ preventScroll: true });
+  });
+}
 
 function redrawOpenDetails() {
   document.querySelectorAll('.page.push').forEach(p => p.redraw?.());
@@ -845,7 +877,10 @@ async function openDetail(id, autoPlay = false) {
 document.addEventListener('click', e => {
   const urlBtn = e.target.closest('[data-url]');
   if (urlBtn) {
-    tide.openURL(urlBtn.dataset.url).catch(err => toast(err.message || tide.t('error.openURL')));
+    // The page lies over the mini app: closing it leads back to this very place. A second tap while it opens is no failure.
+    tide.openPage(urlBtn.dataset.url).catch(err => {
+      if (!['limit', 'cancelled'].includes(err.code)) toast(tide.t('error.openURL'));
+    });
     return;
   }
   const tabBtn = e.target.closest('#bar [data-tab]');
@@ -867,10 +902,13 @@ document.addEventListener('click', e => {
   }
 
   if (e.target.closest('[data-clear-history]')) {
-    Store.clearHistory();
-    Tabs.history.refresh($(`#tab-history`));
-    Tabs.library.refresh($(`#tab-library`));
-    toast(tide.t('history.cleared'));
+    ask(tide.t('history.clear.ask'), tide.t('history.clear')).then(isSure => {
+      if (!isSure) return;
+      Store.clearHistory();
+      Tabs.history.refresh($(`#tab-history`));
+      Tabs.library.refresh($(`#tab-library`));
+      toast(tide.t('history.cleared'));
+    });
     return;
   }
 

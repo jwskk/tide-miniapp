@@ -297,7 +297,8 @@ async function openStory(id) {
         </div>
       </div>
       <div class="comments-head">${esc(tide.t('comments.title'))}</div>
-      <div class="comments">${existingComments}</div>`;
+      <div class="comments">${existingComments}</div>
+      ${story.kids.length ? `<button class="btn all-comments" data-url="${esc(story.hnUrl)}">${esc(tide.t('comments.all'))}</button>` : ''}`;
     page.scrollTop = scrollTop;
   }
 
@@ -332,7 +333,7 @@ async function openStory(id) {
         ? list.map(c => `<article class="comment ${c.depth ? 'nested' : ''}" style="--depth:${c.depth}">
             <div class="comment-head"><b>${esc(c.by)}</b><span>${ago(c.time)}</span></div>
             <div class="comment-body">${renderBlocks(c.blocks)}</div>
-          </article>`).join('')
+          </article>`).join('') + (list.length < story.descendants ? `<p class="comments-note">${esc(tide.t('comments.part', { n: list.length }))}</p>` : '')
         : `<div class="state" style="padding:26px 12px"><p>${esc(tide.t('comments.unavailable'))}</p></div>`;
       page.scrollTop = scrollTop;
     } catch (err) {
@@ -368,7 +369,10 @@ tide.app.onresume = ({ away }) => {
 document.addEventListener('click', e => {
   const urlBtn = e.target.closest('[data-url]');
   if (urlBtn) {
-    tide.openURL(urlBtn.dataset.url).catch(err => toast(err.message || tide.t('error.openURL')));
+    // The page lies over the mini app: closing it leads back to this very place. A second tap while it opens is no failure.
+    tide.openPage(urlBtn.dataset.url).catch(err => {
+      if (!['limit', 'cancelled'].includes(err.code)) toast(tide.t('error.openURL'));
+    });
     return;
   }
   const tabBtn = e.target.closest('#bar [data-tab]');

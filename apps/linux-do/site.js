@@ -3,7 +3,8 @@ const Site = (() => {
   const base = 'https://linux.do'
   const sessionURL = base + '/session/current.json'
   const changed = () => new Error(tide.t('error.changed'))
-  const original = id => base + '/t/' + id
+  const original = (id, floor) => base + '/t/' + id + (floor ? '/' + floor : '')
+  const owns = address => new URL(address).hostname === 'linux.do'
   const savedURL = account => base + '/u/' + encodeURIComponent(account.username) + '/bookmarks'
   const searchURL = q => base + '/search?q=' + encodeURIComponent(q)
   const url = kind => typeof kind === 'string'
@@ -290,5 +291,5 @@ const Site = (() => {
     return body
   }
   return {home:base + '/', login, currentUser, bookmarks, savedURL, changeBookmark,
-    prepareLatest, feed, categories, topic, posts, url, original, search, searchURL, link, content}
+    prepareLatest, feed, categories, topic, posts, url, original, owns, search, searchURL, link, content}
 })()
