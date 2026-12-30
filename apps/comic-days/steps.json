@@ -1,0 +1,22 @@
+[
+  { "wait": "#tab-home .card:not(.ghost)" }, { "wait": 1500 }, { "screenshot": "01-home.png" },
+  { "expect": { "selector": "#tab-home .card:not(.ghost)", "countMin": 5 } },
+  { "tap": "[data-tab=search]" }, { "type": { "selector": "input[type=search]", "text": "宇宙兄弟" } }, { "press": "Enter" }, { "wait": "#tab-search .row:not(.ghost)" }, { "wait": 1200 }, { "screenshot": "02-search.png" },
+  { "tap": "#tab-search .row:not(.ghost)" }, { "wait": ".chapter:not(.ghost)" }, { "wait": 1200 }, { "screenshot": "03-series.png" },
+  { "expect": { "selector": ".chapter:not(.ghost)", "countMin": 50 } },
+  { "tap": "[data-act=save]" }, { "tap": "[data-act=read]" }, { "wait": "#reader:not([hidden])" }, { "wait": 1500 },
+  { "expect": "document.querySelector('#r-title').textContent.includes('１')" }, { "expect": "document.querySelector('#r-prev').disabled && !document.querySelector('#r-next').disabled" }, { "screenshot": "04-reader.png" },
+  { "tap": "#r-tip button" }, { "tap": "#r-next" }, { "wait": 1500 }, { "expect": "document.querySelector('#r-title').textContent.includes('２')" },
+  { "embed": { "url": "https://comic-days.com/episode/10834108156628505403" } }, { "wait": 1500 }, { "expect": "document.querySelector('#r-title').textContent.includes('１')" }, { "screenshot": "05-followed.png" },
+  { "tap": "#r-back" }, { "wait": 600 }, { "expect": "document.querySelector('#reader').hidden" },
+  { "tap": ".chapter:not(.ghost)" }, { "wait": 500 }, { "expect": { "selector": "#sheet .panel", "countMin": 1 } }, { "screenshot": "06-locked.png" },
+  { "tap": "[data-id=site]" }, { "wait": 500 }, { "page": "close" }, { "wait": 2000 }, { "screenshot": "07-still-locked.png" },
+  { "expect": "document.querySelector('#reader').hidden" },
+  { "tap": "[data-act=free]" }, { "wait": 1500 }, { "wait": ".chapter:not(.ghost)" }, { "wait": 1500 }, { "expect": "![...document.querySelectorAll('.chapter em')].some(one => !one.classList.contains('free'))" }, { "screenshot": "08-free.png" },
+  { "tap": "#series [data-act=back]" }, { "wait": 500 }, { "tap": "[data-tab=home]" }, { "wait": 500 }, { "expect": { "selector": ".resume", "countMin": 1 } }, { "screenshot": "09-resume.png" },
+  { "tap": "[data-tab=rank]" }, { "wait": "#tab-rank .row:not(.ghost)" }, { "wait": 1500 }, { "screenshot": "10-rank.png" },
+  { "tap": "[data-tab=shelf]" }, { "wait": 800 }, { "expect": { "selector": "#tab-shelf .card", "countMin": 1 } }, { "screenshot": "11-saved.png" },
+  { "tap": "#tab-shelf .chip:nth-child(2)" }, { "wait": 600 }, { "screenshot": "12-history.png" },
+  { "tap": "[data-act=clear]" }, { "wait": 400 }, { "screenshot": "13-clear.png" }, { "tap": "[data-id=yes]" }, { "wait": 300 },
+  { "expect": "localStorage.getItem('history') === null" }, { "expect": { "selector": "#tab-shelf .state", "countMin": 1 } }
+]

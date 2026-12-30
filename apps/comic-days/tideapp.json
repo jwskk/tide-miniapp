@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "community.comicdays.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "author": "jwskk",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "comic-days.com"
+  ],
+  "capabilities": [
+    "page",
+    "login"
+  ],
+  "background": {
+    "light": "#ffffff",
+    "dark": "#141416"
+  }
+}

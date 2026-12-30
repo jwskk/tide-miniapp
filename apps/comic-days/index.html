@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Comic DAYS</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main id="tabs"></main>
+  <div id="stack"></div>
+  <nav id="bar"></nav>
+  <section id="reader" hidden>
+    <header>
+      <button class="back" id="r-back"></button>
+      <div><small id="r-series"></small><strong id="r-title"></strong></div>
+    </header>
+    <div id="r-tip" hidden><p></p><button></button></div>
+    <div id="stage"><div class="spin"></div><p id="r-wait"></p></div>
+    <footer>
+      <button id="r-prev"></button>
+      <button id="r-list"></button>
+      <button id="r-next"></button>
+    </footer>
+  </section>
+  <div id="sheet" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="site.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
