@@ -56,14 +56,14 @@
     },
     {
       "id": "community.comicdays.reader",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "name": "Comic DAYS",
       "names": {
         "zh-Hans": "Comic DAYS",
         "en": "Comic DAYS"
       },
-      "url": "community.comicdays.reader-1.0.0.tideapp",
-      "sha256": "ddd769f218a8eeb40d15af9a4861554c64bb8390d335825ba64bba9c4b4f69bd"
+      "url": "community.comicdays.reader-1.1.0.tideapp",
+      "sha256": "e1a41618ffc15956ad86f938f292eababe97cc8b6fa31f1a7591ca3143fa9746"
     }
   ]
 }

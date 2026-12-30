@@ -177,8 +177,16 @@ const Site = (() => {
 
   return {
     BASE, DAYS, PAGE, episodeId, episodeURL, serials, oneshots, rankings, search, series, chapters, allChapters, position, around,
-    // The comic and the site's own controls under it: enlarge, full screen, go to a page.
-    // A chapter that is locked has neither, so Tide then shows the site's whole page, where its login and shop work.
-    viewer: { content: 'section.viewer.js-viewer, .js-viewer-controller', background: '#333333' },
+    // The comic, over the full height, and the site's own controls under it.
+    // Of a chapter that is locked Tide shows the site's whole page, where its login and shop work.
+    viewer: {
+      // The button that goes to a page is named too: without those in `hide` the row has no height of its own, and `fill` leaves room only for what is named.
+      content: 'section.viewer.js-viewer, .js-viewer-controller, .js-viewer-btn-slider-container',
+      fill: 'section.viewer.js-viewer',
+      whole: '.private-viewer',
+      // Its buttons for the height do nothing now. Before version 8 there is no `fill`, and they are the only way to a large page.
+      hide: tide.version >= 8 ? '.js-viewer-btn-expand-container, .js-viewer-btn-shrink-container' : undefined,
+      background: '#333333',
+    },
   };
 })();

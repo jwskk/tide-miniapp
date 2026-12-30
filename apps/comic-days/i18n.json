@@ -21,7 +21,6 @@
       "locked.closed": "这一话现在不能直接看，可以到网站查看原因。",
       "locked.site": "去网站解锁", "locked.read": "已经解锁，直接打开", "locked.still": "这一话还没有解锁",
       "site": "在网站中打开这部作品",
-      "tip": "点漫画下方的“拡大”可以铺满屏幕，以后每一话都会记住。滑动或点画面翻页。", "tip.done": "知道了",
       "prev": "上一话", "next": "下一话", "list": "目录", "back": "返回", "cancel": "取消", "retry": "重试",
       "error.title": "没有加载出来", "error.load": "加载失败，请稍后再试。", "error.verify": "网站需要确认你是真人，请重试并完成验证。", "error.status": "网站返回了错误（{status}）。", "error.changed": "网站的页面变了，小程序需要更新。"
     },
@@ -45,7 +44,6 @@
       "locked.closed": "This chapter cannot be read right now. The site may say why.",
       "locked.site": "Unlock on the site", "locked.read": "Already unlocked, open it", "locked.still": "This chapter is still locked",
       "site": "Open this series on the site",
-      "tip": "Tap “拡大” under the comic to fill the screen; every chapter remembers it. Swipe or tap to turn the page.", "tip.done": "Got it",
       "prev": "Previous", "next": "Next", "list": "Chapters", "back": "Back", "cancel": "Cancel", "retry": "Try again",
       "error.title": "Could not load", "error.load": "Loading failed. Please try again later.", "error.verify": "The site wants to check that you are human. Try again and complete the check.", "error.status": "The site answered with an error ({status}).", "error.changed": "The site has changed, and the mini app needs an update."
     }

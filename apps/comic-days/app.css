@@ -153,20 +153,17 @@ small.free { color: var(--free); }
 #reader footer button { flex: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
 #reader footer button svg { width: 18px; height: 18px; }
 #r-prev:not(.locked) svg, #r-next:not(.locked) svg { display: none; }
-#r-tip { display: flex; align-items: center; gap: 8px; flex: none; padding: 0 4px 0 16px; font-size: 13px; line-height: 1.4; background: #444; }
-#r-tip p { flex: 1; padding: 8px 0; }
-#r-tip button { min-width: 64px; min-height: 44px; padding: 0 12px; text-align: center; font-weight: 650; flex: none; }
 #stage { flex: 1; min-height: 0; display: grid; place-content: center; justify-items: center; padding: 24px; text-align: center; font-size: 14px; }
 #stage .spin { border-color: rgba(255, 255, 255, .2); border-top-color: #fff; visibility: hidden; }
 #stage.wait .spin { visibility: visible; }
+#stage.aside { visibility: hidden; }
 
 /* A phone on its side: both bars in one row, the height is for the comic. */
 @media (max-height: 500px) {
-  #reader { display: grid; grid-template: "head foot" 48px "tip tip" auto "stage stage" minmax(0, 1fr) / minmax(0, 1fr) auto; padding: 0 env(safe-area-inset-right, 0px) var(--safe) env(safe-area-inset-left, 0px); }
+  #reader { display: grid; grid-template: "head foot" 48px "stage stage" minmax(0, 1fr) / minmax(0, 1fr) auto; padding: 0 env(safe-area-inset-right, 0px) var(--safe) env(safe-area-inset-left, 0px); }
   #reader header { grid-area: head; padding-right: 8px; }
   #reader footer { grid-area: foot; padding-right: var(--capsule); }
   #reader footer button { padding: 0 12px; }
-  #r-tip { grid-area: tip; }
   #stage { grid-area: stage; }
 }
 

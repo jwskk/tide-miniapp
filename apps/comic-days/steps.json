@@ -6,7 +6,7 @@
   { "expect": { "selector": ".chapter:not(.ghost)", "countMin": 50 } },
   { "tap": "[data-act=save]" }, { "tap": "[data-act=read]" }, { "wait": "#reader:not([hidden])" }, { "wait": 1500 },
   { "expect": "document.querySelector('#r-title').textContent.includes('１')" }, { "expect": "document.querySelector('#r-prev').disabled && !document.querySelector('#r-next').disabled" }, { "screenshot": "04-reader.png" },
-  { "tap": "#r-tip button" }, { "tap": "#r-next" }, { "wait": 1500 }, { "expect": "document.querySelector('#r-title').textContent.includes('２')" },
+  { "tap": "#r-next" }, { "wait": 1500 }, { "expect": "document.querySelector('#r-title').textContent.includes('２')" },
   { "embed": { "url": "https://comic-days.com/episode/10834108156628505403" } }, { "wait": 1500 }, { "expect": "document.querySelector('#r-title').textContent.includes('１')" }, { "screenshot": "05-followed.png" },
   { "tap": "#r-back" }, { "wait": 600 }, { "expect": "document.querySelector('#reader').hidden" },
   { "tap": ".chapter:not(.ghost)" }, { "wait": 500 }, { "expect": { "selector": "#sheet .panel", "countMin": 1 } }, { "screenshot": "06-locked.png" },

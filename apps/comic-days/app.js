@@ -528,7 +528,6 @@ const setTheme = color => {
 async function startReader(me, chapter) {
   reader = { me, chapter: null, view: null, near: null, turn: 0 };
   $('#reader').hidden = false;
-  $('#r-tip').hidden = Store.read('tip', false);
   setTheme(Site.viewer.background);
   history.pushState({ depth: stack.length + 1 }, '');
   stack.push({ closed: stopReader });
@@ -558,7 +557,7 @@ async function goTo(chapter) {
     view.onchange = ({ state, url }) => {
       if (reader !== now) return;
       stage.classList.toggle('wait', state === 'loading');
-      // While a page loads, the address may still be that of the one before.
+      // Before version 8 the address may still be that of the page before while one loads.
       if (state !== 'loading') follow(Site.episodeId(url));
       note();
     };
@@ -633,14 +632,20 @@ async function turnTo(chapter) {
   stage.style.visibility = '';
 }
 
+// In Tide up to 1.17.0 (78) the comic keeps the whole mini app as wide as it was when the phone is turned upright.
+// So it steps aside until the new width is there. That is there for a moment before it goes wrong, hence at least 300 ms.
+addEventListener('orientationchange', async () => {
+  if (!reader || !screen.orientation?.type.startsWith('portrait')) return;
+  stage.classList.add('aside');
+  for (let i = 0; i < 40 && (i < 6 || innerWidth > screen.width); i++) await new Promise(done => setTimeout(done, 50));
+  stage.classList.remove('aside');
+});
+
 $('#r-back').innerHTML = icons.back;
 $('#r-back').setAttribute('aria-label', tide.t('back'));
 $('#r-prev').innerHTML = `${icons.lock}<span>${t('prev')}</span>`;
 $('#r-next').innerHTML = `<span>${t('next')}</span>${icons.lock}`;
 $('#r-list').innerHTML = `${icons.list}<span>${t('list')}</span>`;
-$('#r-tip p').textContent = tide.t('tip');
-$('#r-tip button').textContent = tide.t('tip.done');
-$('#r-tip button').addEventListener('click', () => { Store.write('tip', true); $('#r-tip').hidden = true; });
 $('#r-back').addEventListener('click', () => history.back());
 $('#r-list').addEventListener('click', () => history.back());
 $('#r-prev').addEventListener('click', () => turnTo(reader?.near?.prev));
