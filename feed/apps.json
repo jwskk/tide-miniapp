@@ -67,14 +67,14 @@
     },
     {
       "id": "community.youtube.watch",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "name": "YouTube",
       "names": {
         "zh-Hans": "YouTube",
         "en": "YouTube"
       },
-      "url": "community.youtube.watch-1.0.0.tideapp",
-      "sha256": "161e7f7ef150991f562b419e4d37ba0815a48d0cb25560d975225ee8aa4ea60d"
+      "url": "community.youtube.watch-1.0.1.tideapp",
+      "sha256": "acffddc1ba6f01e6ee0f5a31988b7d1448f5c97f8da5fdbe4fe3bc5b0e9a3f51"
     }
   ]
 }

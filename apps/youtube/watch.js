@@ -48,8 +48,9 @@ async function start(me) {
     const made = await tide.embed(Site.videoURL(me.item.id, me.listId), { into: me.stage, ...Site.player });
     if (viewOf !== me) return made.close();
     view = made;
-    made.onchange = ({ state, url }) => {
+    made.onchange = ({ state, url, overlay }) => {
       if (view !== made) return;
+      if (overlay) dropHint(); // a sheet of the player covers the screen now
       const id = Site.idIn(url);
       // The next one of a playlist, or one the user chose in the player itself.
       if (state !== 'loading' && id && id !== me.item.id) enter(me, { type: 'video', id, title: '' });
@@ -104,7 +105,7 @@ function note(me) {
  * until the user touches its progress bar, and nothing in the mini app can reach into the player.
  */
 function tellHowToGoOn() {
-  if (!viewOf?.isReady || topWatch() !== viewOf) return;
+  if (!viewOf?.isReady || topWatch() !== viewOf || view?.overlay) return;
   toast(tide.t('watch.goOn'), 4500);
   $('#toast').classList.add('player');
 }

@@ -2,7 +2,7 @@
   "format": 1,
   "id": "community.youtube.watch",
   "name": "$name",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "$about",
   "author": "jwskk",
   "icon": "icon.png",

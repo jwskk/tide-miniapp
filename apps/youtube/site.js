@@ -341,7 +341,8 @@ const Site = (() => {
     login: { url: `${BASE}/signin?next=%2F`, until: `${BASE}/` },
     // The player keeps 48 points free above itself for the header of the site, which nothing can take away. They stay see-through here, and
     // the header of the mini app shows there: see watch.js. `whole`: a login, an age check, a video that is gone, and the question about cookies.
-    player: { content: '#player-container-id', fill: '#player', whole: '.player-error-overlay, ytm-consent-bump-v2-renderer', background: 'transparent' },
+    // `overlay`: the settings of the player (quality, speed, captions) come in a sheet outside of it. A Tide before `tide.version` 9 leaves that out.
+    player: { content: '#player-container-id', fill: '#player', whole: '.player-error-overlay, ytm-consent-bump-v2-renderer', overlay: 'bottom-sheet-container', background: 'transparent' },
     playerTop: 48,
   };
 })();
