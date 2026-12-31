@@ -14,6 +14,17 @@
       "sha256": "1e948739a499646b69b4b2a4e231ea30a9818c12b0e28bd169d3ccde122d9dfb"
     },
     {
+      "id": "community.comicdays.reader",
+      "version": "1.1.0",
+      "name": "Comic DAYS",
+      "names": {
+        "zh-Hans": "Comic DAYS",
+        "en": "Comic DAYS"
+      },
+      "url": "community.comicdays.reader-1.1.0.tideapp",
+      "sha256": "e1a41618ffc15956ad86f938f292eababe97cc8b6fa31f1a7591ca3143fa9746"
+    },
+    {
       "id": "community.hackernews.reader",
       "version": "1.3.0",
       "name": "Hacker News",
@@ -55,15 +66,15 @@
       "sha256": "79087fe1d68d6e291e267caf702ea5758d3b6433dc86c46ebade383eb61089d7"
     },
     {
-      "id": "community.comicdays.reader",
-      "version": "1.1.0",
-      "name": "Comic DAYS",
+      "id": "community.youtube.watch",
+      "version": "1.0.0",
+      "name": "YouTube",
       "names": {
-        "zh-Hans": "Comic DAYS",
-        "en": "Comic DAYS"
+        "zh-Hans": "YouTube",
+        "en": "YouTube"
       },
-      "url": "community.comicdays.reader-1.1.0.tideapp",
-      "sha256": "e1a41618ffc15956ad86f938f292eababe97cc8b6fa31f1a7591ca3143fa9746"
+      "url": "community.youtube.watch-1.0.0.tideapp",
+      "sha256": "161e7f7ef150991f562b419e4d37ba0815a48d0cb25560d975225ee8aa4ea60d"
     }
   ]
 }

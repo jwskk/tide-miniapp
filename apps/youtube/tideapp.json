@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "community.youtube.watch",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "author": "jwskk",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "youtube.com"
+  ],
+  "capabilities": [
+    "page",
+    "login"
+  ],
+  "background": {
+    "light": "#ffffff",
+    "dark": "#0f0f0f"
+  }
+}
