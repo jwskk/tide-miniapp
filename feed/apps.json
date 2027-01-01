@@ -75,6 +75,17 @@
       },
       "url": "community.youtube.watch-1.0.1.tideapp",
       "sha256": "acffddc1ba6f01e6ee0f5a31988b7d1448f5c97f8da5fdbe4fe3bc5b0e9a3f51"
+    },
+    {
+      "id": "community.x.reader",
+      "version": "1.0.0",
+      "name": "X",
+      "names": {
+        "zh-Hans": "X",
+        "en": "X"
+      },
+      "url": "community.x.reader-1.0.0.tideapp",
+      "sha256": "ab32187a9d5432dd5716c5601014ce7a008225d3d7d24797b6d688df3e8dad43"
     }
   ]
 }

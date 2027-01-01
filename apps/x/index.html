@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" id="theme-color" content="#ffffff">
+  <title>X</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar" class="topbar">
+      <button id="btn-back" class="icon-btn" type="button" hidden></button>
+      <div class="title-wrap">
+        <strong id="top-title">X</strong>
+        <small id="top-sub" hidden></small>
+      </div>
+      <div class="top-actions">
+        <button id="btn-save" class="icon-btn" type="button" hidden></button>
+        <button id="btn-reload" class="icon-btn" type="button" hidden></button>
+        <button id="btn-open-web" class="icon-btn" type="button" hidden></button>
+      </div>
+    </header>
+
+    <div id="explore-bar" class="explore-bar" hidden>
+      <form id="explore-form" class="search-form">
+        <span class="search-ico" id="explore-ico" aria-hidden="true"></span>
+        <input id="explore-input" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <button id="explore-clear" class="input-clear" type="button" hidden></button>
+      </form>
+      <button id="explore-recent-btn" class="search-recent-btn" type="button"></button>
+    </div>
+
+    <div id="stage-banner" class="stage-banner" hidden></div>
+
+    <main id="main-area" class="main-area">
+      <section id="stage-wrap" class="stage-wrap">
+        <div id="stage" class="stage">
+          <div id="stage-loading" class="stage-state" hidden>
+            <div class="spin"></div>
+            <p id="stage-loading-text"></p>
+          </div>
+          <div id="stage-fallback" class="stage-fallback" hidden></div>
+        </div>
+      </section>
+      <section id="view-search-history" class="native-view" hidden></section>
+      <section id="view-shortcuts" class="native-view" hidden></section>
+      <section id="view-library" class="native-view" hidden></section>
+      <section id="view-more" class="native-view" hidden></section>
+    </main>
+
+    <nav id="tabbar" class="tabbar" role="tablist"></nav>
+  </div>
+
+  <div id="sheet" class="sheet-backdrop" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="icons.js"></script>
+  <script src="site.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

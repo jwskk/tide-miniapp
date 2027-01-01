@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "community.x.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "author": "jwskk",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": ["x.com", "twitter.com"],
+  "capabilities": ["page", "login"],
+  "background": {
+    "light": "#ffffff",
+    "dark": "#000000"
+  }
+}
