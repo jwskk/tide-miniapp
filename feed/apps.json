@@ -133,14 +133,14 @@
     },
     {
       "id": "community.steam.store",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "name": "Steam",
       "names": {
         "zh-Hans": "Steam",
         "en": "Steam"
       },
-      "url": "community.steam.store-1.0.0.tideapp",
-      "sha256": "44f12517da776f3398026cbd055891c097273090147e3fc733bf468d1267cc3e"
+      "url": "community.steam.store-1.1.0.tideapp",
+      "sha256": "e30c0d1dd4cfc78926afede1be2218233dfd8f3fe325e2455cc2a1816517ae57"
     },
     {
       "id": "community.bangumi.reader",

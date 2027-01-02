@@ -35,6 +35,9 @@
     play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4.5v15l13-7.5L6 4.5Z"/></svg>',
     external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>',
     warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.7L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>',
+    chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>',
     win: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 5.4 10.2 4v7.6H2V5.4Zm9.2-1.6L22 2v9.6H11.2V3.8ZM2 12.6h8.2v7.6L2 18.8v-6.2Zm9.2 0H22v9.4l-10.8-1.6v-7.8Z"/></svg>',
     mac: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2 1.6-3 1.7-3.1-1-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7-1.3 0-2.6.8-3.3 2-1.4 2.5-.4 6.1 1 8.1.7 1 1.5 2.1 2.6 2 1 0 1.4-.7 2.7-.7 1.2 0 1.6.7 2.7.7 1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1-.1-2.5-1-2.5-3ZM14.5 6.4c.6-.7 1-1.7.9-2.7-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2Z"/></svg>',
     linux: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M7.5 19c0-3.2 2-6 4.5-6s4.5 2.8 4.5 6"/><path d="M9 19h6"/></svg>',
@@ -44,6 +47,7 @@
     tab: 'store',
     feed: 'specials',
     featured: null,
+    storeSeq: 0,
     reviewsMap: {},
     searchTerm: '',
     searchResults: null,
@@ -355,6 +359,15 @@
     });
   }
 
+  function markLoadedImages(root) {
+    if (!root) return;
+    root.querySelectorAll('img').forEach(img => {
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add('loaded');
+      }
+    });
+  }
+
   // Smooth fade-in for all images (capture phase because load/error do not bubble)
   document.addEventListener('load', e => {
     if (e.target.tagName === 'IMG') {
@@ -376,7 +389,12 @@
     <header class="big">
       <div class="title-row">
         <h1>${esc(tide.t('name'))}</h1>
-        <span class="region-pill">${esc(tide.t('region.badge'))}</span>
+        <button class="region-btn" type="button" data-open-region aria-haspopup="dialog" aria-label="${esc(tide.t('region.switch_label'))}">
+          <span class="region-pill-inner">
+            <span data-region-label>${esc(Site.regionBadgeText())}</span>
+            <span class="region-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+          </span>
+        </button>
       </div>
     </header>
     <div class="chips" role="tablist">
@@ -464,16 +482,18 @@
       html += `<div class="list">${items.map(it => gameCardHtml(it)).join('')}</div>`;
     }
     storeBody.innerHTML = html;
+    markLoadedImages(storeBody);
   }
 
-  async function enrichReviewsForFeed(featured) {
+  async function enrichReviewsForFeed(featured, reqSeq = state.storeSeq, reqCC = Site.region().cc) {
     const items = featured?.feeds?.[state.feed] || [];
     const missingIds = items.map(it => it.id).filter(id => !state.reviewsMap[id]);
     if (!missingIds.length) return;
     try {
       const map = await Site.loadReviewSummaries(missingIds);
+      if (reqSeq !== state.storeSeq || Site.region().cc !== reqCC) return;
       Object.assign(state.reviewsMap, map);
-      if (state.tab === 'store' && state.stack.length === 0 && state.featured) {
+      if (state.tab === 'store' && state.stack.length === 0 && state.featured === featured) {
         const y = storePage.scrollTop;
         renderStoreFeed();
         storePage.scrollTop = y;
@@ -484,6 +504,8 @@
   }
 
   async function loadStore({ quiet = false } = {}) {
+    const reqSeq = ++state.storeSeq;
+    const reqCC = Site.region().cc;
     const key = Site.cacheKey('featured');
     if (!quiet && !state.featured) {
       storeBody.innerHTML = skeletonHtml(5);
@@ -493,6 +515,7 @@
         key,
         () => Site.loadFeatured(),
         (data, info) => {
+          if (reqSeq !== state.storeSeq || Site.region().cc !== reqCC) return;
           if (info.error) {
             if (info.error.code === 'verification') {
               toast(tide.t('verify.toast'));
@@ -503,15 +526,14 @@
           }
           const y = storePage.scrollTop;
           state.featured = data;
-          if (state.stack.length === 0) {
-            renderStoreFeed();
-            storePage.scrollTop = y;
-          }
-          enrichReviewsForFeed(data);
+          renderStoreFeed();
+          storePage.scrollTop = y;
+          enrichReviewsForFeed(data, reqSeq, reqCC);
         },
         { fresh: quiet ? 0 : FEED_FRESH_MS },
       );
     } catch (err) {
+      if (reqSeq !== state.storeSeq || Site.region().cc !== reqCC) return;
       if (!state.featured) {
         storeBody.innerHTML = errorStateHtml(err, 'error.title', 'store');
       } else if (err?.code === 'verification') {
@@ -520,6 +542,110 @@
         toast(tide.t('error.refresh'));
       }
     }
+  }
+
+  function updateRegionLabels() {
+    const text = Site.regionBadgeText();
+    document.querySelectorAll('[data-region-label]').forEach(el => {
+      el.textContent = text;
+    });
+  }
+
+  function handleRegionChanged(silentToast = false) {
+    updateRegionLabels();
+    if (!silentToast) {
+      toast(tide.t('region.switched', { label: Site.regionBadgeText() }));
+    }
+    state.reviewsMap = {};
+    state.featured = null;
+    loadStore();
+    if (state.searchTerm) {
+      runSearch(state.searchTerm);
+    }
+    for (const view of state.stack) {
+      view.refreshForRegion?.();
+    }
+  }
+
+  function openRegionModal() {
+    if (state.modalOpen) return;
+    state.modalOpen = true;
+    const current = Site.region();
+    const defaultCC = Site.defaultRegionCode();
+
+    const rowsHtml = Site.REGIONS.map(r => {
+      const selected = r.cc === current.cc;
+      const isDefault = r.cc === defaultCC;
+      return `<button class="region-option${selected ? ' on' : ''}" type="button" data-select-region="${esc(r.cc)}" aria-pressed="${selected ? 'true' : 'false'}">
+        <span class="region-opt-left">
+          <span class="region-opt-name">${esc(Site.regionName(r))}</span>
+          ${isDefault ? `<span class="region-default-pill">${esc(tide.t('region.default_tag'))}</span>` : ''}
+        </span>
+        <span class="region-opt-right">
+          <span class="region-cur">${esc(r.currency)} · ${esc(r.symbol.trim())}</span>
+          <span class="region-check" aria-hidden="true">${selected ? ICONS.check : ''}</span>
+        </span>
+      </button>`;
+    }).join('');
+
+    modalRoot.classList.add('sheet-mode');
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" data-modal-cancel></div>
+      <div class="region-sheet" role="dialog" aria-modal="true" aria-labelledby="region-sheet-title">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-head">
+          <div class="sheet-title-wrap">
+            <h2 id="region-sheet-title">${esc(tide.t('region.sheet.title'))}</h2>
+            <p>${esc(tide.t('region.sheet.desc'))}</p>
+          </div>
+          <button class="sheet-close" type="button" data-modal-cancel aria-label="${esc(tide.t('close'))}">${ICONS.close}</button>
+        </div>
+        <div class="region-list" role="list">
+          ${rowsHtml}
+        </div>
+        <div class="sheet-foot">
+          <button class="btn sheet-reset-btn" type="button" data-region-reset${current.isCustom ? '' : ' disabled'}>${esc(tide.t('region.reset'))}</button>
+        </div>
+      </div>
+    `;
+    modalRoot.hidden = false;
+
+    const closeSheet = () => {
+      modalRoot.hidden = true;
+      modalRoot.classList.remove('sheet-mode');
+      modalRoot.innerHTML = '';
+      state.modalOpen = false;
+      state.modalClose = null;
+    };
+    state.modalClose = closeSheet;
+
+    modalRoot.querySelectorAll('[data-modal-cancel]').forEach(el => {
+      el.addEventListener('click', closeSheet);
+    });
+
+    modalRoot.querySelectorAll('[data-select-region]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextCC = btn.dataset.selectRegion;
+        const prevCC = Site.region().cc;
+        closeSheet();
+        Site.setRegion(nextCC);
+        if (Site.region().cc !== prevCC) {
+          handleRegionChanged(false);
+        }
+      });
+    });
+
+    modalRoot.querySelector('[data-region-reset]')?.addEventListener('click', () => {
+      const prevCC = Site.region().cc;
+      closeSheet();
+      Site.resetRegion();
+      toast(tide.t('region.reset_done', { label: Site.regionBadgeText() }));
+      if (Site.region().cc !== prevCC) {
+        handleRegionChanged(true);
+      } else {
+        updateRegionLabels();
+      }
+    });
   }
 
   function renderSearchIdle() {
@@ -645,6 +771,7 @@
   function openConfirmModal({ title, desc, confirmLabel, onConfirm }) {
     if (state.modalOpen) return;
     state.modalOpen = true;
+    modalRoot.classList.remove('sheet-mode');
     modalRoot.innerHTML = `
       <div class="modal-backdrop" data-modal-cancel></div>
       <div class="modal-card" role="dialog" aria-modal="true">
@@ -997,7 +1124,16 @@
       </div>
       <div class="detail-card">
         <div class="buy-bar">
-          ${priceHtml(game, true)}
+          <div class="buy-price-wrap" data-detail-price-wrap>
+            ${priceHtml(game, true)}
+          </div>
+          <button class="region-btn detail-region-btn" type="button" data-open-region aria-haspopup="dialog" aria-label="${esc(tide.t('region.switch_label'))}">
+            <span class="region-pill-inner">
+              ${ICONS.globe}
+              <span data-region-label>${esc(Site.regionBadgeText())}</span>
+              <span class="region-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+            </span>
+          </button>
         </div>
         <div class="detail-acts">
           <button class="btn${saved ? ' saved' : ''}" type="button" data-wish-toggle>
@@ -1018,6 +1154,7 @@
       <div data-about-slot></div>
       <div data-req-slot></div>
     `;
+    markLoadedImages(bodyEl);
 
     // Bind Wishlist toggle
     const wishBtn = bodyEl.querySelector('[data-wish-toggle]');
@@ -1126,7 +1263,7 @@
     stackEl.appendChild(el);
     requestAnimationFrame(() => el.classList.add('on'));
 
-    const view = { id, el };
+    const view = { id, el, currentGame: null, fetchSeq: 0, refreshForRegion: null };
     state.stack.push(view);
     history.pushState({ depth: state.stack.length }, '');
 
@@ -1134,19 +1271,44 @@
     const bodyEl = el.querySelector('.detail-body-wrap');
 
     el.querySelector('[data-go-back]').addEventListener('click', () => history.back());
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-open-region]')) {
+        openRegionModal();
+      }
+    });
 
-    async function fetchDetail() {
+    async function fetchDetail({ preserveView = false } = {}) {
+      const seq = ++view.fetchSeq;
+      const reqCC = Site.region().cc;
       const key = Site.cacheKey('detail', String(id));
+
+      if (preserveView && view.currentGame) {
+        const priceWrap = bodyEl.querySelector('[data-detail-price-wrap]');
+        if (priceWrap) {
+          priceWrap.classList.add('updating');
+          if (!priceWrap.querySelector('.region-updating-tag')) {
+            const tag = document.createElement('span');
+            tag.className = 'region-updating-tag';
+            tag.textContent = tide.t('region.updating');
+            priceWrap.appendChild(tag);
+          }
+        }
+      }
+
       try {
         await tide.cache.show(
           key,
           () => Site.loadAppDetail(id),
           (game, info) => {
-            if (!state.stack.includes(view)) return;
+            if (!state.stack.includes(view) || seq !== view.fetchSeq || Site.region().cc !== reqCC) return;
             if (info.error) {
+              const priceWrap = bodyEl.querySelector('[data-detail-price-wrap]');
+              priceWrap?.classList.remove('updating');
+              priceWrap?.querySelector('.region-updating-tag')?.remove();
               if (info.error.code === 'verification') toast(tide.t('verify.toast'));
               return;
             }
+            view.currentGame = game;
             const y = el.scrollTop;
             renderDetailView(bodyEl, headerTitleEl, game);
             el.scrollTop = y;
@@ -1155,8 +1317,28 @@
           { fresh: DETAIL_FRESH_MS },
         );
       } catch (err) {
-        if (!state.stack.includes(view)) return;
-        bodyEl.innerHTML = errorStateHtml(err, 'error.detail', `detail:${id}`);
+        if (!state.stack.includes(view) || seq !== view.fetchSeq || Site.region().cc !== reqCC) return;
+        if (preserveView && view.currentGame) {
+          const priceWrap = bodyEl.querySelector('[data-detail-price-wrap]');
+          if (priceWrap) {
+            priceWrap.classList.remove('updating');
+            priceWrap.innerHTML = `<span class="region-unavailable-msg">${esc(tide.t('region.unavailable'))}</span>`;
+          }
+          toast(err?.message || tide.t('error.detail'));
+          return;
+        }
+        bodyEl.innerHTML = `
+          ${errorStateHtml(err, 'error.detail', `detail:${id}`)}
+          <div class="error-region-wrap">
+            <button class="region-btn detail-region-btn" type="button" data-open-region aria-haspopup="dialog" aria-label="${esc(tide.t('region.switch_label'))}">
+              <span class="region-pill-inner">
+                ${ICONS.globe}
+                <span data-region-label>${esc(Site.regionBadgeText())}</span>
+                <span class="region-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+              </span>
+            </button>
+          </div>
+        `;
         bodyEl.querySelector('[data-retry]')?.addEventListener('click', () => {
           bodyEl.innerHTML = skeletonHtml(3);
           fetchDetail();
@@ -1164,6 +1346,7 @@
       }
     }
 
+    view.refreshForRegion = () => fetchDetail({ preserveView: Boolean(view.currentGame) });
     fetchDetail();
   }
 
@@ -1179,6 +1362,10 @@
   });
 
   storePage.addEventListener('click', e => {
+    if (e.target.closest('[data-open-region]')) {
+      openRegionModal();
+      return;
+    }
     const chip = e.target.closest('[data-feed]');
     if (chip) {
       const feedId = chip.dataset.feed;

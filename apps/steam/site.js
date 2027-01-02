@@ -2,15 +2,32 @@
 const Site = (() => {
   const STORE_ORIGIN = 'https://store.steampowered.com';
   const API_ORIGIN = 'https://api.steampowered.com';
+  const REGION_KEY = 'steam:region:v1';
+
+  const REGIONS = [
+    { cc: 'cn', apiCC: 'CN', currency: 'CNY', symbol: '¥ ', shortKey: 'region.short.cn', nameKey: 'region.name.cn' },
+    { cc: 'hk', apiCC: 'HK', currency: 'HKD', symbol: 'HK$', shortKey: 'region.short.hk', nameKey: 'region.name.hk' },
+    { cc: 'tw', apiCC: 'TW', currency: 'TWD', symbol: 'NT$', shortKey: 'region.short.tw', nameKey: 'region.name.tw' },
+    { cc: 'us', apiCC: 'US', currency: 'USD', symbol: '$', shortKey: 'region.short.us', nameKey: 'region.name.us' },
+    { cc: 'jp', apiCC: 'JP', currency: 'JPY', symbol: '¥', shortKey: 'region.short.jp', nameKey: 'region.name.jp' },
+    { cc: 'de', apiCC: 'DE', currency: 'EUR', symbol: '€', shortKey: 'region.short.de', nameKey: 'region.name.de' },
+    { cc: 'gb', apiCC: 'GB', currency: 'GBP', symbol: '£', shortKey: 'region.short.gb', nameKey: 'region.name.gb' },
+    { cc: 'ua', apiCC: 'UA', currency: 'UAH', symbol: '₴', shortKey: 'region.short.ua', nameKey: 'region.name.ua' },
+    { cc: 'kz', apiCC: 'KZ', currency: 'KZT', symbol: '₸', shortKey: 'region.short.kz', nameKey: 'region.name.kz' },
+    { cc: 'sg', apiCC: 'SG', currency: 'SGD', symbol: 'S$', shortKey: 'region.short.sg', nameKey: 'region.name.sg' },
+  ];
 
   const CURRENCY_SYMBOLS = {
     CNY: '¥ ',
-    USD: '$',
-    EUR: '€',
-    GBP: '£',
-    JPY: '¥',
     HKD: 'HK$',
     TWD: 'NT$',
+    USD: '$',
+    JPY: '¥',
+    EUR: '€',
+    GBP: '£',
+    UAH: '₴',
+    KZT: '₸',
+    SGD: 'S$',
     KRW: '₩',
     CAD: 'CA$',
     AUD: 'A$',
@@ -21,11 +38,70 @@ const Site = (() => {
     return loc.startsWith('zh');
   }
 
-  function region() {
-    if (isChinese()) {
-      return { l: 'schinese', cc: 'cn', apiLang: 'schinese', apiCC: 'CN', currency: 'CNY' };
+  function defaultRegionCode() {
+    return isChinese() ? 'cn' : 'us';
+  }
+
+  function findRegion(cc) {
+    const code = String(cc || '').trim().toLowerCase();
+    return REGIONS.find(r => r.cc === code) || null;
+  }
+
+  function savedRegionCode() {
+    try {
+      const raw = localStorage.getItem(REGION_KEY);
+      const found = findRegion(raw);
+      return found ? found.cc : '';
+    } catch {
+      return '';
     }
-    return { l: 'english', cc: 'us', apiLang: 'english', apiCC: 'US', currency: 'USD' };
+  }
+
+  function region() {
+    const saved = savedRegionCode();
+    const preset = findRegion(saved || defaultRegionCode()) || REGIONS[0];
+    const lang = isChinese() ? 'schinese' : 'english';
+    return {
+      l: lang,
+      apiLang: lang,
+      cc: preset.cc,
+      apiCC: preset.apiCC,
+      currency: preset.currency,
+      symbol: preset.symbol,
+      shortKey: preset.shortKey,
+      nameKey: preset.nameKey,
+      isCustom: Boolean(saved),
+    };
+  }
+
+  function setRegion(cc) {
+    const code = String(cc || '').trim().toLowerCase();
+    try {
+      if (!code || code === 'default') {
+        localStorage.removeItem(REGION_KEY);
+      } else {
+        const found = findRegion(code);
+        if (found) localStorage.setItem(REGION_KEY, found.cc);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return region();
+  }
+
+  function resetRegion() {
+    return setRegion('');
+  }
+
+  function regionBadgeText(r = region()) {
+    return tide.t('region.badge_fmt', {
+      name: tide.t(r.shortKey),
+      currency: r.currency,
+    });
+  }
+
+  function regionName(r = region()) {
+    return tide.t(r.nameKey);
   }
 
   function cacheKey(prefix, extra = '') {
@@ -58,13 +134,24 @@ const Site = (() => {
     const code = String(currency || region().currency).toUpperCase();
     const sym = CURRENCY_SYMBOLS[code];
     const zeroDecimal = code === 'JPY' || code === 'KRW';
-    const value = zeroDecimal ? Math.round(num / 100).toString() : (num / 100).toFixed(2);
+    let value;
+    if (zeroDecimal) {
+      const whole = Math.round(num / 100);
+      try {
+        value = whole.toLocaleString(typeof tide !== 'undefined' ? tide.locale : undefined);
+      } catch {
+        value = String(whole);
+      }
+    } else {
+      value = (num / 100).toFixed(2);
+    }
     if (sym) return `${sym}${value}`;
     try {
       return new Intl.NumberFormat(typeof tide !== 'undefined' ? tide.locale : undefined, {
         style: 'currency',
         currency: code,
         minimumFractionDigits: zeroDecimal ? 0 : 2,
+        maximumFractionDigits: zeroDecimal ? 0 : 2,
       }).format(num / 100);
     } catch {
       return `${code} ${value}`;
@@ -156,8 +243,12 @@ const Site = (() => {
       discountPercent: isDiscounted ? discountPercent : 0,
       originalPrice: isDiscounted && originalPrice > 0 ? originalPrice : 0,
       finalPrice: hasPrice ? finalPrice : 0,
-      originalFormatted: isDiscounted && originalPrice > 0 ? formatMoney(originalPrice, currency) : '',
-      finalFormatted: hasPrice ? formatMoney(finalPrice, currency) : '',
+      originalFormatted: isDiscounted && originalPrice > 0
+        ? (raw.original_formatted || formatMoney(originalPrice, currency))
+        : '',
+      finalFormatted: hasPrice
+        ? (raw.final_formatted || formatMoney(finalPrice, currency))
+        : '',
       discountExpiration: isDiscounted ? Number(raw.discount_expiration) || 0 : 0,
       isFree,
       isComingSoon,
@@ -249,8 +340,12 @@ const Site = (() => {
       discountPercent,
       originalPrice: isDiscounted ? initial : 0,
       finalPrice: hasPrice ? final : 0,
-      originalFormatted: isDiscounted ? formatMoney(initial, currency) : '',
-      finalFormatted: hasPrice ? formatMoney(final, currency) : '',
+      originalFormatted: isDiscounted
+        ? (p?.initial_formatted || formatMoney(initial, currency))
+        : '',
+      finalFormatted: hasPrice
+        ? (p?.final_formatted || formatMoney(final, currency))
+        : '',
       isFree,
       metascore: Number.isFinite(metaNum) && metaNum > 0 ? metaNum : null,
       platforms: normalizePlatforms(raw.platforms),
@@ -550,7 +645,14 @@ const Site = (() => {
   }
 
   return {
+    REGIONS,
+    defaultRegionCode,
+    savedRegionCode,
     region,
+    setRegion,
+    resetRegion,
+    regionBadgeText,
+    regionName,
     cacheKey,
     safeHttpsUrl,
     storePageUrl,
