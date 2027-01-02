@@ -141,6 +141,61 @@
       },
       "url": "community.steam.store-1.0.0.tideapp",
       "sha256": "44f12517da776f3398026cbd055891c097273090147e3fc733bf468d1267cc3e"
+    },
+    {
+      "id": "community.bangumi.reader",
+      "version": "1.0.0",
+      "name": "番组计划",
+      "names": {
+        "zh-Hans": "番组计划",
+        "en": "Bangumi"
+      },
+      "url": "community.bangumi.reader-1.0.0.tideapp",
+      "sha256": "31c02fb2b451f41c52f4f3b9a4273fd238389bc6f6bc12deb9aa05c57b2b96a1"
+    },
+    {
+      "id": "community.huggingface.papers",
+      "version": "1.0.0",
+      "name": "HF 每日论文",
+      "names": {
+        "zh-Hans": "HF 每日论文",
+        "en": "HF Daily Papers"
+      },
+      "url": "community.huggingface.papers-1.0.0.tideapp",
+      "sha256": "913316da27dc84483f2fefef2e7caa1f08df70294132f8242ded25f2feeae11d"
+    },
+    {
+      "id": "community.wallhaven.gallery",
+      "version": "1.0.0",
+      "name": "Wallhaven",
+      "names": {
+        "zh-Hans": "Wallhaven",
+        "en": "Wallhaven"
+      },
+      "url": "community.wallhaven.gallery-1.0.0.tideapp",
+      "sha256": "79ead860ed7671e499132159d066f62cae5b17bb4311056b08f6e39bc519b7d1"
+    },
+    {
+      "id": "community.telegram.channels",
+      "version": "1.0.0",
+      "name": "Telegram 频道",
+      "names": {
+        "zh-Hans": "Telegram 频道",
+        "en": "Telegram Channels"
+      },
+      "url": "community.telegram.channels-1.0.0.tideapp",
+      "sha256": "283989fc4f7ac084a35f527055c533aa99b3a09cdc727b8ab334bb3a5dfa19b1"
+    },
+    {
+      "id": "community.gutenberg.books",
+      "version": "1.0.0",
+      "name": "古登堡书库",
+      "names": {
+        "zh-Hans": "古登堡书库",
+        "en": "Project Gutenberg"
+      },
+      "url": "community.gutenberg.books-1.0.0.tideapp",
+      "sha256": "325ba5a4b8e7ad8211f815223d64055b1486835226c38c61366110dcf5d60fc9"
     }
   ]
 }

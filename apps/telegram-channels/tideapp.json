@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "community.telegram.channels",
+  "name": "$name",
+  "description": "$about",
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "t.me"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f4f6f9",
+    "dark": "#0f1115"
+  }
+}

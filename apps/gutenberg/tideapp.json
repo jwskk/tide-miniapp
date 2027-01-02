@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "community.gutenberg.books",
+  "name": "$name",
+  "description": "$about",
+  "version": "1.0.0",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "gutendex.com",
+    "gutenberg.org"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f7f3eb",
+    "dark": "#121214"
+  }
+}

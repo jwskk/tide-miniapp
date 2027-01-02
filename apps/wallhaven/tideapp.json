@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "community.wallhaven.gallery",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "wallhaven.cc"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f4f5f7",
+    "dark": "#0d0f14"
+  }
+}

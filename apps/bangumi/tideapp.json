@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "community.bangumi.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "bgm.tv"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f7f5f6",
+    "dark": "#111014"
+  }
+}
