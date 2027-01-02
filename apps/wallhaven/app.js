@@ -22,6 +22,7 @@
     heartFill: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
     expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
     alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
@@ -101,6 +102,10 @@
     }
   }
 
+  function supportsNativeSaveImage() {
+    return typeof tide !== 'undefined' && typeof tide.saveImage === 'function';
+  }
+
   function openExternal(url) {
     if (!url || !/^https?:\/\//i.test(url)) return;
     if (typeof tide.openPage === 'function' && tide.version >= 7) {
@@ -143,6 +148,7 @@
     detailStack: [],
     lightbox: null,
     sheetDraft: null,
+    savingImage: false,
   };
 
   if (!state.categories.general && !state.categories.anime && !state.categories.people) {
@@ -174,12 +180,87 @@
     themeMeta.setAttribute('content', dark ? '#0d0f14' : '#f4f5f7');
   }
 
-  function toast(msg) {
+  function toast(msg, duration = 2600) {
     if (!msg) return;
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+  }
+
+  function syncDownloadButtons() {
+    const busy = state.savingImage;
+    const spinner = '<span class="btn-spinner" aria-hidden="true"></span>';
+
+    state.detailStack.forEach(entry => {
+      const btn = entry.el?.querySelector('#detail-download-btn');
+      if (!btn) return;
+      btn.disabled = busy;
+      btn.classList.toggle('is-saving', busy);
+      if (busy) btn.setAttribute('aria-busy', 'true');
+      else btn.removeAttribute('aria-busy');
+      btn.innerHTML = `${busy ? spinner : ICONS.download}<span>${esc(busy ? t('download.saving') : t('detail.download'))}</span>`;
+    });
+
+    const lbBtn = document.getElementById('lb-download-btn');
+    if (lbBtn) {
+      lbBtn.disabled = busy;
+      lbBtn.classList.toggle('is-saving', busy);
+      if (busy) lbBtn.setAttribute('aria-busy', 'true');
+      else lbBtn.removeAttribute('aria-busy');
+      lbBtn.innerHTML = `${busy ? spinner : ICONS.download}<span>${esc(busy ? t('download.saving') : t('lightbox.download'))}</span>`;
+    }
+  }
+
+  async function saveWallpaper(item) {
+    if (!item || item.purity !== 'sfw') return;
+    const url = item.path || '';
+    if (!url || !/^https:\/\//i.test(url)) {
+      toast(t('download.err.failed'), 3000);
+      return;
+    }
+
+    if (!supportsNativeSaveImage()) {
+      openExternal(url);
+      toast(t('download.legacyHint'), 3200);
+      return;
+    }
+
+    if (state.savingImage) {
+      toast(t('download.err.limit'), 2400);
+      return;
+    }
+
+    state.savingImage = true;
+    clearTimeout(toastTimer);
+    toastEl.classList.remove('show');
+    toastEl.textContent = '';
+    syncDownloadButtons();
+
+    try {
+      await tide.saveImage(url);
+      toast(t('download.success'), 2800);
+    } catch (err) {
+      const code = err && err.code;
+      if (code === 'cancelled') {
+        // Silent when mini app closes, reloads, or parks
+      } else if (code === 'denied') {
+        toast(t('download.err.denied'), 3600);
+      } else if (code === 'verification') {
+        toast(t('download.err.verification'), 3400);
+      } else if (code === 'too_large') {
+        toast(t('download.err.tooLarge'), 3600);
+      } else if (code === 'timeout' || code === 'network') {
+        toast(t('download.err.network'), 3200);
+      } else if (code === 'limit') {
+        toast(t('download.err.limit'), 2600);
+      } else {
+        toast(t('download.err.failed'), 3000);
+      }
+    } finally {
+      state.savingImage = false;
+      syncDownloadButtons();
+    }
   }
 
   function persistFilters() {
@@ -291,6 +372,7 @@
 
   function initShell() {
     document.documentElement.lang = (typeof tide !== 'undefined' && tide.locale) || 'zh-Hans';
+    document.documentElement.classList.toggle('legacy-save-fallback', !supportsNativeSaveImage());
     document.title = t('name');
     updateThemeColor();
 
@@ -999,7 +1081,11 @@
         </button>
 
         <div class="action-row">
-          <button type="button" class="btn ${saved ? 'btn-primary' : 'btn-secondary'}" data-action="toggle-fav" data-id="${esc(item.id)}" id="detail-fav-btn">
+          <button type="button" class="btn btn-primary btn-full ${state.savingImage ? 'is-saving' : ''}" data-action="save-wallpaper" data-id="${esc(item.id)}" id="detail-download-btn" ${state.savingImage ? 'disabled aria-busy="true"' : ''}>
+            ${state.savingImage ? '<span class="btn-spinner" aria-hidden="true"></span>' : ICONS.download}
+            <span>${esc(state.savingImage ? t('download.saving') : t('detail.download'))}</span>
+          </button>
+          <button type="button" class="btn ${saved ? 'btn-fav-active' : 'btn-secondary'}" data-action="toggle-fav" data-id="${esc(item.id)}" id="detail-fav-btn">
             ${saved ? ICONS.heartFill : ICONS.heart}
             <span>${esc(saved ? t('detail.saved') : t('detail.save'))}</span>
           </button>
@@ -1137,7 +1223,7 @@
     const btn = entry.el.querySelector('#detail-fav-btn');
     if (!btn) return;
     const saved = isFav(entry.id);
-    btn.className = `btn ${saved ? 'btn-primary' : 'btn-secondary'}`;
+    btn.className = `btn ${saved ? 'btn-fav-active' : 'btn-secondary'}`;
     btn.innerHTML = `${saved ? ICONS.heartFill : ICONS.heart}<span>${esc(saved ? t('detail.saved') : t('detail.save'))}</span>`;
   }
 
@@ -1199,15 +1285,22 @@
         </div>
       </div>
       <div class="lb-bottom">
-        <div class="lb-controls">
-          <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-out" aria-label="${esc(t('lightbox.zoomOut'))}">−</button>
-          <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-reset" id="lb-zoom-label" aria-label="${esc(t('lightbox.reset'))}">100%</button>
-          <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-in" aria-label="${esc(t('lightbox.zoomIn'))}">+</button>
+        <div class="lb-bottom-row">
+          <div class="lb-controls">
+            <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-out" aria-label="${esc(t('lightbox.zoomOut'))}">−</button>
+            <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-reset" id="lb-zoom-label" aria-label="${esc(t('lightbox.reset'))}">100%</button>
+            <button type="button" class="lb-ctrl-btn" data-action="lb-zoom-in" aria-label="${esc(t('lightbox.zoomIn'))}">+</button>
+          </div>
+          <button type="button" class="lb-download-btn ${state.savingImage ? 'is-saving' : ''}" data-action="save-wallpaper" data-id="${esc(item.id)}" id="lb-download-btn" aria-label="${esc(t('detail.download'))}" ${state.savingImage ? 'disabled aria-busy="true"' : ''}>
+            ${state.savingImage ? '<span class="btn-spinner" aria-hidden="true"></span>' : ICONS.download}
+            <span>${esc(state.savingImage ? t('download.saving') : t('lightbox.download'))}</span>
+          </button>
         </div>
         <span class="lb-hint">${esc(t('lightbox.hint'))}</span>
       </div>
     `;
     lightboxEl.hidden = false;
+    document.body.classList.add('lightbox-open');
 
     const fullImg = document.getElementById('lb-full-img');
     const statusEl = document.getElementById('lb-status');
@@ -1323,6 +1416,7 @@
     state.lightbox = null;
     lightboxEl.hidden = true;
     lightboxEl.innerHTML = '';
+    document.body.classList.remove('lightbox-open');
     updateThemeColor();
   }
 
@@ -1467,6 +1561,15 @@
           toggleFav(item);
           if (top && top.id === id) updateDetailFavButton(top);
         }
+        break;
+      }
+      case 'save-wallpaper': {
+        const id = btn.dataset.id;
+        const top = state.detailStack[state.detailStack.length - 1];
+        const item = (state.lightbox && state.lightbox.item && state.lightbox.item.id === id)
+          ? state.lightbox.item
+          : ((top && top.id === id) ? top.item : findItemById(id));
+        if (item) saveWallpaper(item);
         break;
       }
       case 'open-url':

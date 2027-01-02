@@ -542,6 +542,8 @@ img {
 }
 
 .btn {
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 18px;
   border-radius: var(--radius-md);
@@ -555,10 +557,31 @@ img {
   transition: opacity 0.14s ease, transform 0.14s ease;
 }
 
+.btn[disabled] {
+  opacity: 0.72;
+  cursor: default;
+  transform: none;
+}
+
 .btn svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
+}
+
+.btn-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: btnSpin 0.75s linear infinite;
+}
+
+@keyframes btnSpin {
+  to { transform: rotate(360deg); }
 }
 
 .btn-primary {
@@ -570,6 +593,12 @@ img {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
+}
+
+.btn-fav-active {
+  background: var(--tint-soft);
+  color: var(--tint);
+  border: 1px solid var(--tint);
 }
 
 .btn-danger {
@@ -1388,10 +1417,19 @@ img {
   pointer-events: none;
 }
 
+.lb-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  pointer-events: none;
+}
+
 .lb-controls {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   padding: 4px;
   border-radius: 999px;
   background: rgba(24, 26, 34, 0.8);
@@ -1399,12 +1437,13 @@ img {
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   pointer-events: auto;
+  flex-shrink: 0;
 }
 
 .lb-ctrl-btn {
   min-width: 44px;
   height: 44px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 999px;
   color: #fff;
   font-size: 14px;
@@ -1412,6 +1451,45 @@ img {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.lb-download-btn {
+  pointer-events: auto;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--tint-text);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.lb-download-btn[disabled] {
+  opacity: 0.72;
+  cursor: default;
+  transform: none;
+}
+
+.lb-download-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.legacy-save-fallback .preview-card,
+.legacy-save-fallback .preview-img,
+.legacy-save-fallback .lb-img {
+  -webkit-touch-callout: default;
 }
 
 .lb-hint {
@@ -1490,12 +1568,13 @@ img {
   opacity: 0;
   pointer-events: none;
   max-width: calc(100vw - 32px);
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: rgba(17, 19, 26, 0.9);
+  padding: 10px 18px;
+  border-radius: 20px;
+  background: rgba(17, 19, 26, 0.92);
   color: #fff;
   font-size: 13.5px;
   font-weight: 600;
+  line-height: 1.4;
   text-align: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -1504,6 +1583,11 @@ img {
 #toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+body.lightbox-open #toast {
+  bottom: calc(env(safe-area-inset-bottom) + 108px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1558,6 +1642,20 @@ img {
   .meta-grid {
     grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .lb-bottom-row {
+    gap: 6px;
+  }
+  .lb-controls {
+    gap: 2px;
+  }
+  .lb-ctrl-btn {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .lb-download-btn {
+    padding: 0 12px;
+    font-size: 13px;
   }
 }
 

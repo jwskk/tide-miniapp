@@ -33,9 +33,24 @@
   { "tap": ".card:not(.ghost)" },
   { "wait": ".detail-page" },
   { "wait": 1400 },
+  { "expect": { "selector": "#detail-download-btn", "countMin": 1 } },
   { "expect": { "selector": ".swatch-btn", "countMin": 1 } },
   { "expect": "document.documentElement.scrollWidth <= window.innerWidth" },
   { "screenshot": "05-detail.png" },
+
+  { "tap": "#detail-download-btn" },
+  { "expect": "document.getElementById('toast').classList.contains('show') && document.getElementById('toast').textContent === tide.t('download.success')", "timeout": 30000 },
+  { "expect": "!document.getElementById('detail-download-btn').disabled" },
+  { "wait": 260 },
+  { "screenshot": "05b-detail-download-ok.png" },
+
+  { "saveImage": false },
+  { "tap": "#detail-download-btn" },
+  { "expect": "document.getElementById('toast').classList.contains('show') && document.getElementById('toast').textContent === tide.t('download.err.denied')", "timeout": 30000 },
+  { "expect": "!document.getElementById('detail-download-btn').disabled" },
+  { "wait": 260 },
+  { "screenshot": "05c-detail-download-denied.png" },
+  { "saveImage": true },
 
   { "tap": "#detail-fav-btn" },
   { "expect": "JSON.parse(localStorage.getItem('wh:favs:v1') || '[]').length === 1" },
@@ -47,12 +62,21 @@
 
   { "tap": ".preview-card" },
   { "wait": "#lightbox:not([hidden])" },
+  { "expect": { "selector": "#lb-download-btn", "countMin": 1 } },
   { "tap": "[data-action='lb-zoom-in']" },
   { "wait": 500 },
   { "expect": "document.getElementById('lb-zoom-label').textContent !== '100%'" },
+  { "expect": "document.documentElement.scrollWidth <= window.innerWidth" },
   { "screenshot": "06-lightbox.png" },
+
+  { "tap": "#lb-download-btn" },
+  { "expect": "document.getElementById('toast').classList.contains('show') && document.getElementById('toast').textContent === tide.t('download.success')", "timeout": 30000 },
+  { "expect": "!document.getElementById('lb-download-btn').disabled" },
+  { "wait": 260 },
+  { "screenshot": "06b-lightbox-download-ok.png" },
+
   { "tap": "[data-action='close-lightbox']" },
-  { "wait": 300 },
+  { "wait": 1600 },
 
   { "tap": ".swatch-btn" },
   { "wait": 600 },

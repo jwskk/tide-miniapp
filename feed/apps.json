@@ -166,14 +166,14 @@
     },
     {
       "id": "community.wallhaven.gallery",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "name": "Wallhaven",
       "names": {
         "zh-Hans": "Wallhaven",
         "en": "Wallhaven"
       },
-      "url": "community.wallhaven.gallery-1.0.0.tideapp",
-      "sha256": "79ead860ed7671e499132159d066f62cae5b17bb4311056b08f6e39bc519b7d1"
+      "url": "community.wallhaven.gallery-1.1.0.tideapp",
+      "sha256": "8424c7e38633e5d4507cbe47f8f1b58cbea0c6d5134ae3af92c13f8dc5a226a3"
     },
     {
       "id": "community.telegram.channels",
