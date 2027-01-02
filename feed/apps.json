@@ -122,14 +122,14 @@
     },
     {
       "id": "community.gcores.reader",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "name": "机核",
       "names": {
         "zh-Hans": "机核",
         "en": "GCORES"
       },
-      "url": "community.gcores.reader-1.0.0.tideapp",
-      "sha256": "47a231c1c7470e11e5a8591c25464e8b3682d37e4b3649eedcb192f782f59263"
+      "url": "community.gcores.reader-1.1.0.tideapp",
+      "sha256": "2cd73611ba17829eca1ecbb50809cea405df529b5ed1adbe8864add8328e9aaf"
     },
     {
       "id": "community.steam.store",

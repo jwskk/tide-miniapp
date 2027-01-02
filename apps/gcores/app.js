@@ -245,11 +245,17 @@
       if (!entry || !Number.isFinite(entry.position)) return null;
       return entry;
     },
-    saveProgress(radioId, position, duration) {
+    saveProgress(radioId, position, duration, { force = false } = {}) {
       const map = this.progressMap();
       const pos = Math.max(0, Math.floor(Number(position) || 0));
       const dur = Math.max(0, Math.floor(Number(duration) || 0));
-      if (pos < 2) return;
+      if (pos < 2) {
+        if (force) {
+          delete map[String(radioId)];
+          writeLS(KEYS.progress, map);
+        }
+        return;
+      }
       map[String(radioId)] = { position: pos, duration: dur, updatedAt: Date.now() };
       writeLS(KEYS.progress, map);
     },
@@ -474,6 +480,7 @@
       state.player.state = 'closed';
       syncMiniPlayer();
       highlightActiveTimeline();
+      syncRadioDetailPlayButton();
     });
 
     row.append(openBtn, closeBtn);
@@ -487,19 +494,67 @@
     miniPlayerEl.append(row, bar);
   }
 
+  function isPlayerActiveFor(radioId) {
+    return (
+      Boolean(radioId) &&
+      String(state.player.radioId) === String(radioId) &&
+      ['loading', 'playing', 'paused', 'ended'].includes(state.player.state)
+    );
+  }
+
+  function syncRadioDetailPlayButton() {
+    const top = state.stack[state.stack.length - 1];
+    if (!top || top.kind !== 'radio' || !top.detail) return;
+    const playBtn = top.el.querySelector('.radio-detail-play');
+    if (!playBtn) return;
+    const detail = top.detail;
+    let label;
+    if (String(state.player.radioId) === String(detail.id) && ['loading', 'playing', 'paused'].includes(state.player.state)) {
+      if (state.player.state === 'loading') {
+        label = state.player.position > 0
+          ? `${tide.t('player.loading')} ${formatTime(state.player.position)}`
+          : tide.t('player.loading');
+      } else if (state.player.state === 'paused') {
+        label = `${tide.t('player.paused')} · ${formatTime(state.player.position)}`;
+      } else {
+        label = `${tide.t('action.playing')} · ${formatTime(state.player.position)}`;
+      }
+    } else {
+      const prog = Store.getProgress(detail.id);
+      const canResume = prog && prog.position > 5 && (!detail.duration || prog.position < detail.duration - 15);
+      label = canResume
+        ? tide.t('action.resume', { time: formatTime(prog.position) })
+        : tide.t('action.play');
+    }
+    playBtn.innerHTML = ICONS.play + `<span>${esc(label)}</span>`;
+  }
+
   function highlightActiveTimeline() {
     const top = state.stack[state.stack.length - 1];
-    if (!top || top.kind !== 'radio' || top.id !== state.player.radioId) return;
+    if (!top || top.kind !== 'radio') return;
     const items = top.el.querySelectorAll('.timeline-item[data-at]');
     if (!items.length) return;
-    const pos = state.player.position || 0;
+    const isThisRadio =
+      String(top.id) === String(state.player.radioId) &&
+      ['loading', 'playing', 'paused'].includes(state.player.state);
+    if (!isThisRadio) {
+      items.forEach(node => {
+        node.classList.remove('active');
+        node.removeAttribute('aria-current');
+      });
+      return;
+    }
+    const pos = Number(state.player.position) || 0;
     let activeIdx = -1;
     items.forEach((node, idx) => {
       const at = Number(node.dataset.at) || 0;
-      if (pos >= at) activeIdx = idx;
+      if (pos + 0.35 >= at) activeIdx = idx;
     });
     items.forEach((node, idx) => {
-      node.classList.toggle('active', idx === activeIdx && ['loading', 'playing', 'paused'].includes(state.player.state));
+      const isActive = idx === activeIdx;
+      node.classList.toggle('active', isActive);
+      if (isActive) node.setAttribute('aria-current', 'true');
+      else node.removeAttribute('aria-current');
     });
   }
 
@@ -518,11 +573,44 @@
       }
       syncMiniPlayer();
       highlightActiveTimeline();
+      syncRadioDetailPlayButton();
       if (info.state === 'closed' || info.state === 'ended') {
         renderRadiosList();
         if (state.activeTab === 'library') renderLibraryTab();
       }
     };
+  }
+
+  async function seekOrPlayRadio(radio, seconds) {
+    if (!tide.player || typeof tide.player.open !== 'function') {
+      toast(tide.t('player.unavailable'));
+      return;
+    }
+    if (radio.isProtected) {
+      toast(tide.t('detail.memberNotice'));
+      return;
+    }
+    const target = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (isPlayerActiveFor(radio.id) && typeof tide.player.seek === 'function') {
+      try {
+        await tide.player.seek(target);
+        state.player.position = target;
+        const dur = state.player.duration || radio.duration || 0;
+        if (dur > 0) {
+          Store.saveProgress(radio.id, target, dur, { force: true });
+        }
+        syncMiniPlayer();
+        highlightActiveTimeline();
+        syncRadioDetailPlayButton();
+        return;
+      } catch (err) {
+        if (!err || err.code !== 'bad_request') {
+          toast(tide.t('toast.playFailed', { msg: errorMessage(err) }));
+          return;
+        }
+      }
+    }
+    return playRadio(radio, target);
   }
 
   async function playRadio(radio, startPosition = null) {
@@ -570,6 +658,7 @@
     };
     syncMiniPlayer();
     highlightActiveTimeline();
+    syncRadioDetailPlayButton();
 
     try {
       await tide.player.open({
@@ -577,6 +666,7 @@
         episodes: [{ title: episode.title }],
         index: 0,
         position: Math.max(0, Math.floor(pos)),
+        audio: true,
         source: async () => {
           const fresh = await Site.radioDetail(episode.id);
           if (!fresh.audio) {
@@ -588,6 +678,8 @@
     } catch (err) {
       state.player.state = 'failed';
       syncMiniPlayer();
+      highlightActiveTimeline();
+      syncRadioDetailPlayButton();
       toast(tide.t('toast.playFailed', { msg: errorMessage(err) }));
     }
   }
@@ -756,6 +848,7 @@
   function buildRadioCard(item, extraClass = '') {
     const card = document.createElement('article');
     card.className = `radio-card${extraClass ? ' ' + extraClass : ''}`;
+    card.dataset.playable = !item.isProtected && item.hasAudio ? '1' : '0';
 
     const row = document.createElement('button');
     row.type = 'button';
@@ -1919,7 +2012,7 @@
           tsBtn.type = 'button';
           tsBtn.className = 'comment-ts-btn';
           tsBtn.textContent = formatTime(c.radioTimestamp);
-          tsBtn.addEventListener('click', () => playRadio(radioRef, c.radioTimestamp));
+          tsBtn.addEventListener('click', () => seekOrPlayRadio(radioRef, c.radioTimestamp));
           ch.append(tsBtn);
         }
         const ago = formatAgo(c.createdAt);
@@ -1976,6 +2069,7 @@
 
     const entry = { kind, id: String(id), el: page, titleEl: ttl, scroll };
     state.stack.push(entry);
+    document.body.classList.toggle('has-detail', state.stack.length > 0);
     try {
       history.pushState({ depth: state.stack.length }, '');
     } catch {}
@@ -1984,6 +2078,7 @@
 
   function removeTopPage() {
     const entry = state.stack.pop();
+    document.body.classList.toggle('has-detail', state.stack.length > 0);
     if (entry && entry.el && entry.el.parentNode) {
       entry.el.parentNode.removeChild(entry.el);
     }
@@ -2021,6 +2116,7 @@
 
     const renderBody = detail => {
       if (!entry.el.isConnected) return;
+      entry.detail = detail;
       entry.titleEl.textContent = detail.title;
       const scroll = entry.scroll;
       scroll.innerHTML = '';
@@ -2164,6 +2260,7 @@
 
     const renderBody = detail => {
       if (!entry.el.isConnected) return;
+      entry.detail = detail;
       entry.titleEl.textContent = detail.title;
       const scroll = entry.scroll;
       scroll.innerHTML = '';
@@ -2346,34 +2443,50 @@
       } else {
         const tlList = document.createElement('div');
         tlList.className = 'timeline-list';
+        const canPlay = Boolean(detail.hasAudio && !detail.isProtected);
         for (const item of detail.timelines) {
           const card = document.createElement('div');
           card.className = 'timeline-item';
           card.dataset.at = String(item.at);
 
-          const head = document.createElement('div');
-          head.className = 'timeline-head';
+          if (canPlay) {
+            const jumpBtn = document.createElement('button');
+            jumpBtn.type = 'button';
+            jumpBtn.className = 'timeline-head timeline-jump tappable';
+            jumpBtn.setAttribute('aria-label', tide.t('action.jumpTo', { time: formatTime(item.at) }));
+            jumpBtn.addEventListener('click', () => seekOrPlayRadio(detail, item.at));
 
-          const timeBtn = document.createElement('button');
-          timeBtn.type = 'button';
-          timeBtn.className = 'timeline-time';
-          timeBtn.textContent = formatTime(item.at);
-          if (detail.hasAudio && !detail.isProtected) {
-            timeBtn.setAttribute('aria-label', tide.t('action.jumpTo', { time: formatTime(item.at) }));
-            timeBtn.addEventListener('click', () => playRadio(detail, item.at));
+            const timeTag = document.createElement('span');
+            timeTag.className = 'timeline-time';
+            timeTag.textContent = formatTime(item.at);
+
+            const titleWrap = document.createElement('span');
+            titleWrap.className = 'timeline-title-wrap';
+            const t = document.createElement('span');
+            t.className = 'timeline-title';
+            t.textContent = item.title || formatTime(item.at);
+            titleWrap.append(t);
+
+            jumpBtn.append(timeTag, titleWrap);
+            card.append(jumpBtn);
           } else {
-            timeBtn.disabled = true;
+            const head = document.createElement('div');
+            head.className = 'timeline-head';
+
+            const timeTag = document.createElement('span');
+            timeTag.className = 'timeline-time disabled';
+            timeTag.textContent = formatTime(item.at);
+
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'timeline-title-wrap';
+            const t = document.createElement('h3');
+            t.className = 'timeline-title';
+            t.textContent = item.title || formatTime(item.at);
+            titleWrap.append(t);
+
+            head.append(timeTag, titleWrap);
+            card.append(head);
           }
-
-          const titleWrap = document.createElement('div');
-          titleWrap.className = 'timeline-title-wrap';
-          const t = document.createElement('h3');
-          t.className = 'timeline-title';
-          t.textContent = item.title || formatTime(item.at);
-          titleWrap.append(t);
-
-          head.append(timeBtn, titleWrap);
-          card.append(head);
 
           if (item.content) {
             const p = document.createElement('p');
@@ -2412,6 +2525,7 @@
       scroll.append(tlSec);
 
       highlightActiveTimeline();
+      syncRadioDetailPlayButton();
       mountCommentsSection(scroll, 'radio', detail, detail);
     };
 
