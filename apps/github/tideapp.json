@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "community.github.explore",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "github.com"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f6f8fa",
+    "dark": "#0d1117"
+  }
+}

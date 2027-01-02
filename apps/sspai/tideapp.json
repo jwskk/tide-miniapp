@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "community.sspai.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "sspai.com"
+  ],
+  "capabilities": [],
+  "background": {
+    "light": "#f7f7f8",
+    "dark": "#0f0f12"
+  }
+}

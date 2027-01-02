@@ -86,6 +86,61 @@
       },
       "url": "community.x.reader-1.0.0.tideapp",
       "sha256": "ab32187a9d5432dd5716c5601014ce7a008225d3d7d24797b6d688df3e8dad43"
+    },
+    {
+      "id": "community.v2ex.reader",
+      "version": "1.0.0",
+      "name": "V2EX",
+      "names": {
+        "zh-Hans": "V2EX",
+        "en": "V2EX"
+      },
+      "url": "community.v2ex.reader-1.0.0.tideapp",
+      "sha256": "59bef91b373f3d9f81fa5c243bc59f592cdc0e540b19b6cc54c5e921cb3a8c29"
+    },
+    {
+      "id": "community.github.explore",
+      "version": "1.0.0",
+      "name": "GitHub",
+      "names": {
+        "zh-Hans": "GitHub",
+        "en": "GitHub"
+      },
+      "url": "community.github.explore-1.0.0.tideapp",
+      "sha256": "a446f5bc719fcafbc4eb61453bbf71ec154b7572517fddd1e3f83b273a89ee51"
+    },
+    {
+      "id": "community.sspai.reader",
+      "version": "1.0.0",
+      "name": "少数派",
+      "names": {
+        "zh-Hans": "少数派",
+        "en": "SSPAI"
+      },
+      "url": "community.sspai.reader-1.0.0.tideapp",
+      "sha256": "cb87d53a6d34e0036b1ce3e4ea6a578f0df6f8641ee28aa0a5d2ba0c08fd241d"
+    },
+    {
+      "id": "community.gcores.reader",
+      "version": "1.0.0",
+      "name": "机核",
+      "names": {
+        "zh-Hans": "机核",
+        "en": "GCORES"
+      },
+      "url": "community.gcores.reader-1.0.0.tideapp",
+      "sha256": "47a231c1c7470e11e5a8591c25464e8b3682d37e4b3649eedcb192f782f59263"
+    },
+    {
+      "id": "community.steam.store",
+      "version": "1.0.0",
+      "name": "Steam",
+      "names": {
+        "zh-Hans": "Steam",
+        "en": "Steam"
+      },
+      "url": "community.steam.store-1.0.0.tideapp",
+      "sha256": "44f12517da776f3398026cbd055891c097273090147e3fc733bf468d1267cc3e"
     }
   ]
 }

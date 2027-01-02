@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "community.gcores.reader",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "author": "Tide",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "gcores.com"
+  ],
+  "capabilities": [
+    "player"
+  ],
+  "background": {
+    "light": "#f7f7f9",
+    "dark": "#0e0f12"
+  }
+}

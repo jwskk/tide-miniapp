@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7f8">
+  <title>SSPAI</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main id="tabs"></main>
+  <div id="stack"></div>
+  <nav id="bar" aria-label="Primary"></nav>
+  <div id="lightbox" class="modal-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="lightbox-bar">
+      <button type="button" id="lb-zoom" class="icon-btn lightbox-btn" aria-label="Zoom">1x</button>
+      <button type="button" id="lb-close" class="icon-btn lightbox-btn" aria-label="Close">×</button>
+    </div>
+    <div class="lightbox-stage" id="lb-stage">
+      <img id="lb-img" alt="">
+    </div>
+    <p id="lb-caption" class="lightbox-caption" hidden></p>
+  </div>
+  <div id="confirm-modal" class="modal-backdrop confirm-backdrop" hidden role="dialog" aria-modal="true">
+    <div class="confirm-sheet">
+      <h2 id="confirm-title" class="confirm-title"></h2>
+      <p id="confirm-desc" class="confirm-desc"></p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel" class="btn btn-secondary"></button>
+        <button type="button" id="confirm-ok" class="btn btn-danger"></button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="site.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

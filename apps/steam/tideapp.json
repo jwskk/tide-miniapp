@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "community.steam.store",
+  "name": "$name",
+  "version": "1.0.0",
+  "description": "$about",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "hosts": [
+    "steampowered.com"
+  ],
+  "capabilities": [
+    "player"
+  ],
+  "background": {
+    "light": "#f4f6f9",
+    "dark": "#10161e"
+  }
+}

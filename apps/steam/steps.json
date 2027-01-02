@@ -1,0 +1,84 @@
+[
+  { "wait": { "selector": ".hero-card" } },
+  { "wait": 900 },
+  { "expect": { "selector": "[data-open-app]", "countMin": 5 } },
+  { "screenshot": "01-specials.png" },
+
+  { "tap": "[data-feed='top_sellers']" },
+  { "wait": 600 },
+  { "expect": { "selector": "[data-open-app]", "countMin": 5 } },
+  { "screenshot": "02-top-sellers.png" },
+
+  { "tap": "[data-feed='new_releases']" },
+  { "wait": 600 },
+  { "expect": { "selector": "[data-open-app]", "countMin": 5 } },
+  { "screenshot": "03-new-releases.png" },
+
+  { "tap": "[data-feed='coming_soon']" },
+  { "wait": 600 },
+  { "expect": { "selector": "[data-open-app]", "countMin": 5 } },
+  { "screenshot": "04-coming-soon.png" },
+
+  { "tap": "[data-feed='specials']" },
+  { "wait": { "selector": ".hero-card" } },
+  { "wait": 500 },
+  { "tap": ".hero-card" },
+  { "wait": { "selector": "[data-wish-toggle]" } },
+  { "wait": 1200 },
+  { "expect": { "selector": ".detail-cover-wrap img", "countMin": 1 } },
+  { "screenshot": "05-detail-top.png" },
+
+  { "tap": "[data-wish-toggle]" },
+  { "wait": 300 },
+  { "expect": "JSON.parse(localStorage.getItem('steam:wishlist:v1') || '[]').length >= 1" },
+
+  { "scroll": { "selector": ".push.on", "y": 560 } },
+  { "wait": 500 },
+  { "screenshot": "06-detail-scroll.png" },
+
+  { "tap": "[data-open-shot='0']" },
+  { "wait": { "selector": "#lightbox:not([hidden]) img" } },
+  { "wait": 500 },
+  { "screenshot": "07-lightbox.png" },
+  { "tap": "[data-lb='close']" },
+  { "wait": 250 },
+
+  { "scroll": { "selector": ".push.on", "y": 1300 } },
+  { "wait": 400 },
+  { "screenshot": "08-detail-req.png" },
+
+  { "tap": "[data-go-back]" },
+  { "wait": 400 },
+
+  { "tap": "[data-tab-btn='search']" },
+  { "wait": { "selector": "#search-input" } },
+  { "type": { "selector": "#search-input", "text": "portal" } },
+  { "press": "Enter" },
+  { "wait": { "selector": "#search-body [data-open-app]" } },
+  { "wait": 800 },
+  { "expect": { "selector": "#search-body [data-open-app]", "countMin": 3 } },
+  { "screenshot": "09-search.png" },
+
+  { "tap": "[data-tab-btn='wishlist']" },
+  { "wait": { "selector": "[data-clear-kind='wishlist']" } },
+  { "wait": 400 },
+  { "screenshot": "10-wishlist.png" },
+
+  { "tap": "[data-clear-kind='wishlist']" },
+  { "wait": { "selector": "#modal-root:not([hidden]) .modal-card" } },
+  { "wait": 250 },
+  { "screenshot": "11-confirm-modal.png" },
+  { "tap": ".modal-card [data-modal-cancel]" },
+  { "wait": 250 },
+
+  { "tap": "[data-tab-btn='history']" },
+  { "wait": { "selector": "[data-clear-kind='history']" } },
+  { "wait": 400 },
+  { "screenshot": "12-history.png" },
+
+  { "tap": "[data-tab-btn='wishlist']" },
+  { "wait": { "selector": "[data-del-kind='wishlist']" } },
+  { "tap": "[data-del-kind='wishlist']" },
+  { "wait": 250 },
+  { "expect": "JSON.parse(localStorage.getItem('steam:wishlist:v1') || '[]').length === 0" }
+]
